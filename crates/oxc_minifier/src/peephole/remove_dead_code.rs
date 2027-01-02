@@ -190,6 +190,21 @@ impl<'a> PeepholeOptimizations {
 
     pub fn try_fold_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::ForStatement(for_stmt) = stmt else { return };
+        // With an unconditional first iteration and no other jumps, the
+        // trailing break makes this an ordinary block.
+        if for_stmt.init.is_none()
+            && for_stmt.test.is_none()
+            && for_stmt.update.is_none()
+            && let Statement::BlockStatement(block) = &mut for_stmt.body
+            && let Some((Statement::BreakStatement(exit), prefix)) = block.body.split_last()
+            && exit.label.is_none()
+            && prefix.iter().all(|s| matches!(s, Statement::ExpressionStatement(_)))
+        {
+            ctx.drop_statement(&block.body.pop().unwrap());
+            let body = for_stmt.body.take_in(ctx);
+            ctx.replace_statement(stmt, body);
+            return;
+        }
         if let Some(init) = &mut for_stmt.init
             && let Some(init_expr) = init.as_expression_mut()
             && Self::remove_unused_expression(init_expr, ctx)
@@ -818,6 +833,10 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    pub(super) fn needs_indirect_call(expr: &Expression<'a>) -> bool {
+        expr.get_member_expr().is_some() || expr.is_specific_id("eval")
+    }
+
     /// Wrap `expr` as `(0, expr)` so an access that
     /// [`Self::should_keep_indirect_access`] flagged stays indirect.
     ///
@@ -849,11 +868,25 @@ impl<'a> PeepholeOptimizations {
     }
 
     pub fn remove_dead_code_exit_class_body(body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
-        let len = body.body.len();
-        body.body.retain(|e| !matches!(e, ClassElement::StaticBlock(s) if s.body.is_empty()));
-        if body.body.len() != len {
-            ctx.notice_change();
-        }
+        let is_base =
+            matches!(ctx.parent(), Ancestor::ClassBody(class) if class.heritage().is_none());
+        body.body.retain(|element| {
+            let remove = match element {
+                ClassElement::StaticBlock(block) => block.body.is_empty(),
+                ClassElement::MethodDefinition(method) => {
+                    is_base
+                        && method.kind.is_constructor()
+                        && method.decorators.is_empty()
+                        && !method.value.params.has_parameter()
+                        && method.value.body.as_deref().is_some_and(FunctionBody::is_empty)
+                }
+                _ => false,
+            };
+            if remove {
+                ctx.drop_class_element(element);
+            }
+            !remove
+        });
     }
 }
 

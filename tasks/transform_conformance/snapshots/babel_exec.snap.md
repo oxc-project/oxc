@@ -1,8 +1,8 @@
-commit: 3b0ad9e9
+commit: 47844bcd
 
 node: v26.15.1
 
-Passed: 530 of 656 (80.79%)
+Passed: 541 of 656 (82.47%)
 
 Failures:
 
@@ -164,11 +164,6 @@ AssertionError: expected '' to be 'f' // Object.is equality
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js:5:16
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-regression-fn-name-parenthesized-exec.test.js:15:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js
-AssertionError: expected [ Array(5) ] to deeply equal [ undefined, undefined, …(3) ]
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js:28:26
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-instance-new-target-exec.test.js:17:7
-
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-optional-chain-before-member-call-with-transform-exec.test.js
 AssertionError: expected undefined to deeply equal 1
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-optional-chain-before-member-call-with-transform-exec.test.js:40:262)
@@ -229,29 +224,11 @@ TypeError: Cannot read properties of undefined (reading 'bind')
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-parenthesized-optional-member-call-with-transform-exec.test.js:76:11
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-loose-parenthesized-optional-member-call-with-transform-exec.test.js:19:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js
-TypeError: Private element is not present on this object
-    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
-    at _classPrivateFieldGet2 (./npm/runtime/src/helpers/esm/classPrivateFieldGet2.js:3:16)
-    at Function.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:8:9)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:77:32
-    at Array.map (<anonymous>)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:77:14
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-nested-in-loop-body-exec.test.js:19:7
-
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js
 AssertionError: expected function to throw an error, but it didn't
     at Foo.test (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:67:8)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:167:5
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-optional-chain-delete-property-with-transform-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js
-TypeError: Private element is not present on this object
-    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
-    at _classPrivateFieldGet2 (./npm/runtime/src/helpers/esm/classPrivateFieldGet2.js:3:16)
-    at Foo.instance (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:8:9)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:28:11
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-reevaluated-in-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-private-static-strict-mode-exec.test.js
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
@@ -275,24 +252,10 @@ AssertionError: expected function to throw an error, but it didn't
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-delete-super-property-exec.test.js:18:2
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-delete-super-property-exec.test.js:17:7
 
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js
-AssertionError: expected [Function Foo] to be undefined
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:12:15
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-instance-new-target-exec.test.js:15:7
-
 ./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js:22:17
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-public-static-strict-mode-exec.test.js:15:7
-
-./fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:17
-      this.#x++,
-          ^
-
-SyntaxError: Private field '#x' must be declared in an enclosing class
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-properties-test-fixtures-transparent-expr-wrappers-ts-exec-exec.test.js:18:15
 
 ./fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-private-methods-access-exec.test.js
 TypeError: attempted to use private field on non-instance
@@ -305,16 +268,6 @@ TypeError: attempted to use private field on non-instance
 AssertionError: expected { Object: [Function Object], …(144), …(6) } to be undefined
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js:19:18
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-class-static-block-test-fixtures-integration-strict-mode-exec.test.js:13:7
-
-./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js
-ReferenceError: Cannot access 'a' before initialization
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js:7:20
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-assignment-shadowed-block-scoped-bindings-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-declaration-shadowed-block-scoped-bindings-exec.test.js
-ReferenceError: Cannot access 'a' before initialization
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-declaration-shadowed-block-scoped-bindings-exec.test.js:6:12
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-rest-for-x-declaration-shadowed-block-scoped-bindings-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties-expression-exec.test.js
 Error: Transform error
@@ -366,11 +319,6 @@ Error: Transform error
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-spread-assumption-pureGetters-setSpreadProperties-builtins-string-exec-exec.test.js:2:1
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-object-rest-spread-test-fixtures-object-spread-assumption-pureGetters-setSpreadProperties-builtins-string-exec-exec.test.js:13:7
 
-./fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js
-AssertionError: expected [ { …(145), …(6) }, 'a' ] to deeply equal [ { …(2) }, 'a' ]
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js:9:20
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-optional-chaining-test-fixtures-general-parenthesized-member-tagged-template-exec.test.js:13:7
-
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-basic-exec.test.js
 ReferenceError: _Cl_brand is not defined
     at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-basic-exec.test.js:8:39)
@@ -402,9 +350,9 @@ AssertionError: expected +0 to be 1 // Object.is equality
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js
 ReferenceError: _Cl_brand is not defined
-    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:9:39)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:14:7
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:21:7
+    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:10:39)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:14:9
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-set-only-getter-exec.test.js:23:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-assumption-privateFieldsAsProperties-updates-exec.test.js
 ReferenceError: _Cl_brand is not defined
@@ -438,9 +386,9 @@ ReferenceError: _Cl_brand is not defined
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js
 ReferenceError: _Cl_brand is not defined
-    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:9:39)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:14:7
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:21:7
+    at new Cl (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:10:39)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:14:9
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-set-only-getter-exec.test.js:23:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-accessors-privateFieldsAsProperties-updates-exec.test.js
 ReferenceError: _Cl_brand is not defined
@@ -518,13 +466,6 @@ ReferenceError: _Sub_brand is not defined
     at new Sub (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:8:33)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:27:8
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper-super-exec.test.js:19:7
-
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js
-TypeError: Private element is not present on this object
-    at _assertClassBrand (./npm/runtime/src/helpers/esm/assertClassBrand.js:3:9)
-    at C.get (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:9:2)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:35:19
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-private-method-privateFieldsAsProperties-assignment-exec.test.js
 ReferenceError: _Foo_brand is not defined
@@ -764,25 +705,11 @@ TypeError: "#privateStaticFieldValue" is write-only
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-static-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:8:7
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-static-accessors-privateFieldsAsSymbols-get-only-setter-exec.test.js:15:7
 
-./fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js
-./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js:13
-    const results = [this.#x++, ++this.#x];
-                         ^
-
-SyntaxError: Private field '#x' must be declared in an enclosing class
-    at new Script (node:vm:118:7)
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-methods-test-fixtures-transparent-expr-wrappers-ts-accessor-exec-exec.test.js:18:15
-
 ./fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js
 ReferenceError: _Foo_brand is not defined
     at new Foo (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:6:39)
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:12:12
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-assumption-privateFieldsAsProperties-method-exec.test.js:17:7
-
-./fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js
-AssertionError: expected [ false, true, true, true ] to deeply equal [ false, true, false, true ]
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js:8:17
-    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-private-property-in-object-test-fixtures-private-static-field-redeclared-in-loop-exec.test.js:17:7
 
 ./fixtures/babel/babel-preset-env-test-fixtures-sanity-check-es2015-constants-exec.test.js
 TypeError: Assignment to constant variable.

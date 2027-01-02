@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::smallvec;
+use smallvec::SmallVec;
 
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::IndexSlice;
@@ -204,17 +204,17 @@ fn each_reassigning_operand(value: &InstructionValue<'_>, env: &Environment<'_>)
         InstructionValue::CallExpression { callee, .. }
             if env.has_no_alias_signature(callee.identifier) =>
         {
-            smallvec![*callee]
+            SmallVec::from([*callee])
         }
         InstructionValue::MethodCall { receiver, property, .. }
             if env.has_no_alias_signature(property.identifier) =>
         {
-            smallvec![*receiver, *property]
+            SmallVec::from([*receiver, *property])
         }
         InstructionValue::TaggedTemplateExpression { tag, .. }
             if env.has_no_alias_signature(tag.identifier) =>
         {
-            smallvec![*tag]
+            SmallVec::from([*tag])
         }
         _ => each_instruction_value_operand(value, env),
     }

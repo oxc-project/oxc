@@ -261,6 +261,38 @@ fn compressor_allocates_unique_non_dummy_node_ids() {
     let source = "
 /* unused */
 const folded = 1 + 2;
+export function properties(o, a, b) {
+    function set(x) { return o.p = x?.value; }
+    return [set(a), set(b)];
+}
+export function totals(a, b) {
+    let n = 0;
+    function add(x) { return n += x, n++; }
+    return [add(a), add(b), n];
+}
+export function distances(a, b, origin) {
+  function distance(x) { return Math.abs(x - origin) }
+  return [distance(a), distance(b)]
+}
+export function guardedCalls(a, b, record) {
+    function check(x) { if (x < 0) throw x; record(x); }
+    check(a);
+    check(b);
+}
+export function guards(a, b) {
+    function check(x) { if (!x) throw x; }
+    check(a);
+    check(b);
+    return (function () { if (a) return b; })();
+}
+export function squaresOfCalls(a, b) {
+    function square(x) { return x * x; }
+    return [square(a()), square(b())];
+}
+export function squares(a, b) {
+    function square(x) { return x * x; }
+    return [square(a), square(b)];
+}
 function read(x) { return x.value & 1; }
 use(read(a()), read(b()));
 function pick(x,y) { return x[y] ? 1 : 2; }
@@ -446,5 +478,27 @@ export function readSecret(target) {
         if let Some(id) = comment.node_id.get() {
             assert!(dense_nodes.contains_key(&id), "dangling comment owner {id:?}");
         }
+    }
+}
+
+#[test]
+fn no_inline_follows_removed_parentheses() {
+    let allocator = Allocator::default();
+    let source = "use(/* #__NOINLINE__ */ /* @__NOINLINE__ */ ((f())));";
+    let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+    Minifier::new(MinifierOptions {
+        compress: Some(CompressOptions::smallest()),
+        mangle: None,
+        mangle_properties: None,
+    })
+    .minify(&allocator, &mut program);
+
+    let (_, nodes) = collect_nodes(&program);
+    assert_eq!(program.comments.len(), 2);
+    for comment in &program.comments {
+        let owner = comment.node_id.get().expect("missing NOINLINE owner");
+        let &(kind, span) = nodes.get(&owner).expect("NOINLINE owner was removed");
+        assert_eq!(kind, AstType::CallExpression);
+        assert_eq!(span.source_text(source), "f()");
     }
 }

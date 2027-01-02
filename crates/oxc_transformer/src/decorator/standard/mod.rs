@@ -192,7 +192,7 @@ const FLAG_PRIVATE: u32 = 16;
 pub struct StandardDecoratorState<'a> {
     /// If `true`, lower standard (TC39) decorators.
     enabled: bool,
-    /// Whether loop subtrees contain a class that needs decorator lowering, for nested unbraced
+    /// Whether loop subtrees contain a class that needs per-iteration temporaries, for nested unbraced
     /// loops. Only unbraced loop bodies are cached, and each entry is removed when traversal
     /// visits that body, so the map is empty once the program has been traversed.
     loop_classes: FxHashMap<Address, bool>,

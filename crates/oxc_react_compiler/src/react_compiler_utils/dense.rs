@@ -1,5 +1,5 @@
 //! Compact dense data structures for HIR/RF analyses:
-//! - [`DenseBitSet`]: inline-stack word-parallel bitset (`SmallVec<[u64; 4]>`, 256 bits inline).
+//! - [`DenseBitSet`]: inline-stack word-parallel bitset (`SmallVec<u64, 4>`, 256 bits inline).
 //! - [`CowRadixTree`]: 16-way persistent copy-on-write radix trie (`O(1)` clone, `Rc::ptr_eq` merge skip).
 
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use smallvec::SmallVec;
 /// Word-parallel dense bitset storing up to 256 bits inline on the stack.
 #[derive(Debug, Clone, Default)]
 pub struct DenseBitSet {
-    words: SmallVec<[u64; 4]>,
+    words: SmallVec<u64, 4>,
 }
 
 impl PartialEq for DenseBitSet {
@@ -106,7 +106,7 @@ impl DenseBitSet {
                 }
             }
             if last_nonzero > common {
-                self.words.extend_from_slice(&other.words[common..last_nonzero]);
+                self.words.extend(&other.words[common..last_nonzero]);
                 changed = true;
             }
         }
@@ -1232,7 +1232,7 @@ fn with_previous_nodes<'a, T: 'a>(
 
     // At a wide join, many parents can share the same child. Carry it down
     // only once. These addresses are local to this prefix and all nodes are live.
-    let mut previous = SmallVec::from_buf([first, second, third]);
+    let mut previous = SmallVec::<_, 3>::from([first, second, third]);
     let mut seen = FxHashSet::default();
     seen.insert(Rc::as_ptr(third.0));
     previous.extend(nodes.filter(|(node, _)| seen.insert(Rc::as_ptr(node))));

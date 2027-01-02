@@ -1,5 +1,4 @@
 use std::{
-    borrow::Cow,
     ffi::OsStr,
     fmt::Display,
     fs,
@@ -39,7 +38,7 @@ use crate::{
 use super::LintServiceOptions;
 
 type ModulesByPath =
-    papaya::HashMap<Arc<OsStr>, SmallVec<[Arc<ModuleRecord>; 1]>, BuildHasherDefault<FxHasher>>;
+    papaya::HashMap<Arc<OsStr>, SmallVec<Arc<ModuleRecord>, 1>, BuildHasherDefault<FxHasher>>;
 
 /// A module path compared as a [`Path`], so one file under two spellings is caught.
 struct NodePath(Arc<OsStr>);
@@ -101,7 +100,7 @@ pub struct Runtime {
 }
 
 /// Resolved module requests of each section of a module.
-type ModuleResolvedRequests = SmallVec<[Vec<ResolvedModuleRequest>; 1]>;
+type ModuleResolvedRequests = SmallVec<Vec<ResolvedModuleRequest>, 1>;
 
 /// Groups of modules in `Runtime::resolve_modules`.
 ///
@@ -319,7 +318,7 @@ struct ProcessedModule<'alloc_pool> {
     ///
     /// Modules with special extensions such as .vue could contain multiple source sections (see `PartialLoader`).
     /// Plain ts/js modules have one section. Using `SmallVec` to avoid allocations for plain modules.
-    section_module_records: SmallVec<[Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1]>,
+    section_module_records: SmallVec<Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>, 1>,
 
     /// Source code and semantic of the module.
     ///
@@ -366,7 +365,7 @@ struct ModuleContentDependent<'a> {
 unsafe impl Send for ModuleContent<'_> {}
 
 /// source text and semantic for each source section. They are in the same order as `ProcessedModule.section_module_records`
-type SectionContents<'a> = SmallVec<[SectionContent<'a>; 1]>;
+type SectionContents<'a> = SmallVec<SectionContent<'a>, 1>;
 struct SectionContent<'a> {
     source: JavaScriptSource,
     /// None if section parsing failed. The corresponding item with the same index in
@@ -383,7 +382,7 @@ struct SectionContent<'a> {
 /// as [`ProcessedModule`], except `content` is non-Option.
 struct ModuleToLint<'alloc_pool> {
     path: Arc<OsStr>,
-    section_module_records: SmallVec<[Result<Arc<ModuleRecord>, Vec<OxcDiagnostic>>; 1]>,
+    section_module_records: SmallVec<Result<Arc<ModuleRecord>, Vec<OxcDiagnostic>>, 1>,
     content: ModuleContent<'alloc_pool>,
 }
 impl<'alloc_pool> ModuleToLint<'alloc_pool> {
@@ -922,11 +921,6 @@ impl Runtime {
                 Some(tx_error),
                 move |me, mut module_to_lint| {
                     module_to_lint.content.with_dependent_mut(|allocator_guard, dep| {
-                        // If there are fixes, we will accumulate all of them and write to the file at the end.
-                        // This means we do not write multiple times to the same file if there are multiple sources
-                        // in the same file (for example, multiple scripts in an `.astro` file).
-                        let mut new_source_text = Cow::from(dep.source_text);
-
                         let path = Path::new(&module_to_lint.path);
 
                         assert_eq!(
@@ -988,7 +982,8 @@ impl Runtime {
                             me.directives_store.insert(path.to_path_buf(), disable_directives);
                         }
 
-                        if me.linter.options().fix.is_some() {
+                        // Fix all sections together, including files with multiple scripts.
+                        let new_source_text = if me.linter.options().fix.is_some() {
                             let fix_result = Fixer::new(
                                 dep.source_text,
                                 messages,
@@ -997,17 +992,11 @@ impl Runtime {
                                 }),
                             )
                             .fix();
-                            if fix_result.fixed {
-                                // write to file, replacing only the changed part
-                                let start = 0;
-                                let end = start + dep.source_text.len();
-                                new_source_text
-                                    .to_mut()
-                                    .replace_range(start..end, &fix_result.fixed_code);
-                            }
-
                             messages = fix_result.messages;
-                        }
+                            fix_result.fixed.then_some(fix_result.fixed_code)
+                        } else {
+                            None
+                        };
 
                         if !diff_manager.skip() {
                             messages = diff_manager.collect_file(path, &self.cwd, messages);
@@ -1024,9 +1013,7 @@ impl Runtime {
                             tx_error.send(diagnostics).unwrap();
                         }
 
-                        // If the new source text is owned, that means it was modified,
-                        // so we write the new source text to the file.
-                        if let Cow::Owned(new_source_text) = &new_source_text
+                        if let Some(new_source_text) = &new_source_text
                             && let Err(error) = file_system.write_file(path, new_source_text)
                         {
                             tx_error
@@ -1295,7 +1282,7 @@ impl Runtime {
 
         if paths.contains(path) {
             let mut records =
-                SmallVec::<[Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1]>::new();
+                SmallVec::<Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>, 1>::new();
 
             let module_content = ModuleContent::try_new(allocator_guard, |allocator_guard| {
                 let allocator = &**allocator_guard;
@@ -1389,7 +1376,7 @@ impl Runtime {
         check_syntax_errors: bool,
         source: &mut Source<'a>,
         mut out_sections: Option<&mut SectionContents<'a>>,
-    ) -> SmallVec<[Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1]> {
+    ) -> SmallVec<Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>, 1> {
         let section_sources = if let Some(loader) = PartialLoader::from_ext(ext) {
             // Partial loaders search the text of the file, so it must be valid UTF-8.
             // `source` records that it is, so the parser does not check the sections again.
@@ -1408,7 +1395,8 @@ impl Runtime {
         };
 
         let mut section_module_records = SmallVec::<
-            [Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1],
+            Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>,
+            1,
         >::with_capacity(section_sources.len());
 
         // Only linted files need their semantics.
@@ -1541,7 +1529,7 @@ mod module_groups {
 
     use super::ModuleGroups;
 
-    fn requests(path: &str) -> (Arc<OsStr>, SmallVec<[Vec<super::ResolvedModuleRequest>; 1]>) {
+    fn requests(path: &str) -> (Arc<OsStr>, SmallVec<Vec<super::ResolvedModuleRequest>, 1>) {
         (Arc::from(OsStr::new(path)), SmallVec::new())
     }
 

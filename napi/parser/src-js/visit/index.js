@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 let walkProgram = null,
   addVisitorToCompiled,
   createCompiledVisitor,
-  finalizeCompiledVisitor;
+  finalizeCompiledVisitor,
+  resetCompiledVisitorState;
 
 /**
  * Visitor class for traversing AST.
@@ -15,18 +16,22 @@ export class Visitor {
   constructor(visitor) {
     if (walkProgram === null) {
       const require = createRequire(import.meta.url);
-      ({ walkProgram } = require("../generated/visit/walk.js"));
       ({
         addVisitorToCompiled,
         createCompiledVisitor,
         finalizeCompiledVisitor,
+        resetCompiledVisitorState,
       } = require("./visitor.js"));
+      ({ walkProgram } = require("../generated/visit/walk.js"));
     }
 
     const compiledVisitor = createCompiledVisitor();
-    addVisitorToCompiled(visitor);
-    const needsVisit = finalizeCompiledVisitor();
-    if (needsVisit) this.#compiledVisitor = compiledVisitor;
+    try {
+      addVisitorToCompiled(visitor);
+      if (finalizeCompiledVisitor()) this.#compiledVisitor = compiledVisitor;
+    } finally {
+      resetCompiledVisitorState();
+    }
   }
 
   /**

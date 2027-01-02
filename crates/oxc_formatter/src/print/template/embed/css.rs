@@ -45,7 +45,10 @@ pub(super) fn format_css_doc<'a>(
             return true;
         }
 
-        let Some(ir) = dispatch_fragment_ir(f, "css", raw, Some(&CssInJsTemplate)) else {
+        // Nothing to print (a lone `;`) keeps the template as written
+        let Some(ir) =
+            dispatch_fragment_ir(f, "css", raw, Some(&CssInJsTemplate)).filter(|ir| !ir.is_empty())
+        else {
             return false;
         };
 

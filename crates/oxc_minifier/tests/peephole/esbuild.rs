@@ -114,7 +114,7 @@ fn js_parser_test() {
     );
     test(
         "class Foo { constructor() {} ['constructor']() {} }",
-        "class Foo { constructor() { } ['constructor']() { }}",
+        "class Foo { ['constructor']() { }}",
     );
     test(
         "class Foo { static constructor() {} static ['constructor']() {} }",
@@ -514,8 +514,8 @@ fn js_parser_test() {
     test("a = /./.toString(b)", "a = /./.toString(b);");
     test("1 ? a() : b()", "a();");
     test("0 ? a() : b()", "b();");
-    test("a ? a : b", "a || b;");
-    test("a ? b : a", "a && b;");
+    test_same("a ? a : b");
+    test_same("a ? b : a");
     test("a.x ? a.x : b", "a.x ? a.x : b;");
     test("a.x ? b : a.x", "a.x ? b : a.x;");
     test("a ? b() : c()", "a ? b() : c();");
@@ -1128,7 +1128,7 @@ fn test_minimize_exit_statements() {
     test("x(); return;", "x();return;");
     test(
         "function foo() { a = b; if (a) return a; if (b) c = b; return c; }",
-        "function foo() { return a = b, a || (b && (c = b), c);}",
+        "function foo() { return a = b, a ? a : (b && (c = b), c);}",
     );
     test(
         "function foo() { a = b; if (a) return; if (b) c = b; return c; }",
@@ -1172,10 +1172,10 @@ fn test_minimize_exit_statements() {
     );
     test("function x() { if (y) return; function y() {} }", "function x() {}");
     test("function x() { if (y) return; let y }", "function x() { if (y) return; let y;}");
-    test("function x() { if (y) return; var y }", "function x() { if (!y) var y;}");
+    test("function x() { if (y) return; var y }", "function x() { var y;}");
     test(
         "function foo() { a = b; if (a) throw a; if (b) c = b; throw c; }",
-        "function foo() { throw a = b, a || (b && (c = b), c);}",
+        "function foo() { throw a = b, a ? a : (b && (c = b), c);}",
     );
     test("function foo() { if (!a) throw b; throw c; }", "function foo() { throw a ? c : b;}");
     test("if (1) throw a(); else throw b()", "throw a();");
@@ -1425,22 +1425,22 @@ fn test_flatten_values() {
     test("return a != void 0", "return a != null;");
     test("return void 0 == a", "return a == null;");
     test("return void 0 != a", "return a != null;");
-    test("return a === null || a === undefined", "return a == null;");
+    test("return a === null || a === undefined", "return a === null || a === void 0;");
     test("return a === null || a !== undefined", "return a === null || a !== void 0;");
     test("return a !== null || a === undefined", "return a !== null || a === void 0;");
     test("return a === null && a === undefined", "return a === null && a === void 0;");
     test("return a.x === null || a.x === undefined", "return a.x === null || a.x === void 0;");
-    test("return a === undefined || a === null", "return a == null;");
+    test("return a === undefined || a === null", "return a === void 0 || a === null;");
     test("return a === undefined || a !== null", "return a === void 0 || a !== null;");
     test("return a !== undefined || a === null", "return a !== void 0 || a === null;");
     test("return a === undefined && a === null", "return a === void 0 && a === null;");
     test("return a.x === undefined || a.x === null", "return a.x === void 0 || a.x === null;");
-    test("return a !== null && a !== undefined", "return a != null;");
+    test("return a !== null && a !== undefined", "return a !== null && a !== void 0;");
     test("return a !== null && a === undefined", "return a !== null && a === void 0;");
     test("return a === null && a !== undefined", "return a === null && a !== void 0;");
     test("return a !== null || a !== undefined", "return a !== null || a !== void 0;");
     test("return a.x !== null && a.x !== undefined", "return a.x !== null && a.x !== void 0;");
-    test("return a !== undefined && a !== null", "return a != null;");
+    test("return a !== undefined && a !== null", "return a !== void 0 && a !== null;");
     test("return a !== undefined && a === null", "return a !== void 0 && a === null;");
     test("return a === undefined && a !== null", "return a === void 0 && a !== null;");
     test("return a !== undefined || a !== null", "return a !== void 0 || a !== null;");
@@ -1768,7 +1768,7 @@ fn test_inline_single_use_variable() {
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; delete x}",
-        "var foo; function wrapper(arg0, arg1) { let x = foo; delete x;}",
+        "var foo; function wrapper(arg0, arg1) { let x = foo; }",
     );
     test(
         "var foo; function wrapper(arg0, arg1) { let x = foo; x = 2}",

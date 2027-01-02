@@ -4,6 +4,37 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🚀 Features
+
+- b3e0130 formatter_graphql: Format comments-only files (#32487) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 5c1438d formatter/jsdoc: Keep fence info strings and type parentheses, and fix a panic (#32490) (Yuji Sugiura)
+- dd42386 formatter: Account for JSDoc list markers when wrapping paragraphs (#32269) (Shubham Raizada)
+- e2ac7fb formatter: Break a long cast inside its parens as the callee of `new` (#32249) (Yuji Sugiura)
+- 804218c formatter: Prevent comments from breaking code or getting lost around parens, `static` and statement heads (#32248) (Yuji Sugiura)
+- d766a69 formatter: Add parens to a variable named `await` or `yield` before `as`, `in` or `of` (#32246) (Yuji Sugiura)
+- 806de83 formatter: Make comment formatting consistent and idempotent, part 6 (#32167) (Yuji Sugiura)
+- 5936a15 formatter: Make comment formatting consistent and idempotent, part 5 (#32116) (Yuji Sugiura)
+- c79ef74 formatter: Make comment formatting consistent and idempotent, part 4 (#32046) (Yuji Sugiura)
+- a1ae632 formatter: Apply `objectWrap: collapse` to mapped types (#32040) (Yuji Sugiura)
+- b9a95a5 formatter: Make comment formatting consistent and idempotent, part 3 (#32039) (Yuji Sugiura)
+- da2f7e6 formatter: Make comment formatting consistent and idempotent, part 2 (#31956) (Yuji Sugiura)
+- bacb478 formatter: Make comment formatting consistent and idempotent, part 1 (#31828) (Yuji Sugiura)
+- 0319388 formatter/jsdoc: Keep the meaning of `Array<X>` when converting it to `X[]` (#32087) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- ef55cb5 formatter: Remember where the next unprinted comment ends (#32479) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 1280a34 formatter: Classify the JS/TS conformance differences (#32121) (Yuji Sugiura)
+
 ## [0.84.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

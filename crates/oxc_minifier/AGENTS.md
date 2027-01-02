@@ -2,7 +2,18 @@
 
 ## Mission
 
-Build the best JavaScript minifier: smallest output, 100% correct, reasonably fast.
+Build the best JavaScript minifier: smallest output, correct under our documented assumptions, reasonably fast.
+
+## Correctness contract
+
+Read [ASSUMPTIONS.md](./docs/ASSUMPTIONS.md) before investigating, implementing, reviewing or proposing a correctness fix.
+
+A difference from Node, another minifier or Test262 alone does not establish a bug. Check that the original input satisfies our assumptions for each candidate, including existing commits and findings from other agents.
+
+- If an assumption permits the difference, report it separately from correctness failures in differential tests. Exclude it from bug counts and do not add a fix, regression test or PR for it.
+- If an optimization introduces a violation on input that satisfies our assumptions, investigate it as a correctness bug.
+
+For example, the minifier may remove a `ReferenceError` caused by an existing temporal dead zone (TDZ) violation. This includes reads through closures, `typeof`, destructuring and loop bindings. Introducing a TDZ violation into previously valid code is a bug.
 
 ## Quick Reference
 
@@ -162,14 +173,11 @@ fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'
 
 1. **Side Effects**: Always check `may_have_side_effects()`
 2. **Scope Issues**: Use `scoping()` for variable lookups
-3. **Correctness assumptions**: Check [ASSUMPTIONS.md](./docs/ASSUMPTIONS.md) before treating a
-   runtime difference as a bug. Optimizations must not introduce temporal dead zone (TDZ)
-   violations, but they need not preserve a `ReferenceError` caused by an existing TDZ violation.
-4. **Evaluation Order**: Preserve execution order
-5. **Edge Cases**: Test with `NaN`, `Infinity`, `-0`, etc.
-6. **Unsupported Syntax**: Do not add or imply support for TypeScript, TSX, or JSX syntax.
+3. **Evaluation Order**: Preserve execution order
+4. **Edge Cases**: Test with `NaN`, `Infinity`, `-0`, etc.
+5. **Unsupported Syntax**: Do not add or imply support for TypeScript, TSX, or JSX syntax.
    These inputs must be transformed to plain JavaScript before minification.
-7. **Parentheses**: The parser can preserve parentheses (`preserve_parens: true`).
+6. **Parentheses**: The parser can preserve parentheses (`preserve_parens: true`).
    `Normalize` removes `ParenthesizedExpression` nodes before the peephole passes,
    so match expressions directly in those passes without calling
    `get_inner_expression()` or `without_parentheses()`.

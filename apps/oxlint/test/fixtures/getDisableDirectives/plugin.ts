@@ -7,7 +7,6 @@ const rule: Rule = {
     const { sourceCode } = context;
     const { problems, directives } = sourceCode.getDisableDirectives();
 
-    // Test problems (e.g., multi-line disable-line)
     assert.strictEqual(problems.length, 0, `Expected no problems, got ${problems.length}`);
 
     // Test that we have directives
@@ -34,29 +33,44 @@ const rule: Rule = {
     assert(nextLineDirectivesCount > 0, "Expected next-line directives");
     assert(enableDirectivesCount > 0, "Expected enable directives");
 
-    const expectedRulelessDirectives = [
-      { type: "disable", value: "", justification: "rule-less oxlint block" },
-      { type: "enable", value: "", justification: "rule-less oxlint enable" },
-      { type: "disable", value: "", justification: "rule-less eslint block" },
-      { type: "enable", value: "", justification: "rule-less eslint enable" },
-      { type: "disable-next-line", value: "", justification: "rule-less oxlint next-line" },
-      { type: "disable-next-line", value: "", justification: "rule-less eslint next-line" },
-      { type: "disable-line", value: "", justification: "rule-less oxlint line" },
-      { type: "disable-line", value: "", justification: "rule-less eslint line" },
-    ];
-    const rulelessDirectives = directives
-      .filter(({ justification }) => justification.startsWith("rule-less"))
-      .map(({ type, value, justification }) => ({ type, value, justification }));
-    assert.deepStrictEqual(rulelessDirectives, expectedRulelessDirectives);
+    assert.deepStrictEqual(
+      directives.map(({ type, value, justification }) => [type, value, justification]),
+      [
+        ["disable", "no-unused-vars", ""],
+        ["disable", "no-unused-vars", ""],
+        ["disable-next-line", "no-console", ""],
+        ["disable-next-line", "no-console", ""],
+        ["disable-line", "no-unused-vars", ""],
+        ["disable-line", "no-unused-vars", ""],
+        ["disable", "no-foo", "justification for disabling no-foo"],
+        ["disable", "no-bar", "justification for disabling no-bar"],
+        ["disable", "no-unused-vars", ""],
+        ["disable", "no-unused-vars", ""],
+        ["enable", "no-unused-vars", ""],
+        ["enable", "no-unused-vars", ""],
+        ["disable", "", "rule-less oxlint block"],
+        ["enable", "", "rule-less oxlint enable"],
+        ["disable", "", "rule-less eslint block"],
+        ["enable", "", "rule-less eslint enable"],
+        ["disable-next-line", "", "rule-less oxlint next-line"],
+        ["disable-next-line", "", "rule-less eslint next-line"],
+        ["disable-line", "", "rule-less oxlint line"],
+        ["disable-line", "", "rule-less eslint line"],
+        ["disable-next-line", "no-debugger", "unspaced"],
+        ["disable-next-line", "no-debugger", "single"],
+        ["disable-line", "no-debugger", "spans lines"],
+        ["disable", "@typescript-eslint/no-unused-vars, no-debugger", "reason -- details"],
+        ["enable", "@typescript-eslint/no-unused-vars, no-debugger", "done"],
+        ["disable-next-line", "", "all rules"],
+        ["disable-next-line", "no-debugger no-console", "multiple"],
+        ["disable-next-line", "no-debugger", ""],
+        ["disable-next-line", "my-plugin/my-rule -not-a-separator", ""],
+        ["disable-next-line", "no-debugger", "whitespace"],
+      ],
+    );
 
-    // Test that all directives have required fields
     for (const directive of directives) {
-      assert(
-        ["disable", "disable-line", "disable-next-line", "enable"].includes(directive.type),
-        `Invalid directive type: ${directive.type}`,
-      );
-      assert(directive.node, "Directive must have a node");
-      assert(directive.value !== undefined, "Directive must have a value");
+      assert(sourceCode.getAllComments().includes(directive.node));
     }
 
     context.report({

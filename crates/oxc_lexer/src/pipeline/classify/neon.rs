@@ -3,6 +3,7 @@ use oxc_simd::{Neon, Vec128, cpu_version};
 use crate::{
     options::LexOptions,
     pipeline::{
+        bitmap::Bitmaps,
         chunk::mm64,
         find::{JSX_OPENERS, OPENERS},
     },
@@ -10,7 +11,6 @@ use crate::{
 };
 
 use super::{
-    Planes,
     luts::{
         DIGIT_MASK, DOT_MASK, KWINIT_MASK, MERGED_LUTS, VT_FF_MASK, WORD_LUTS, WORD_MASK, WS_MASK,
     },
@@ -43,7 +43,8 @@ pub(super) fn classify_neon(
     options: &LexOptions,
     src: &[[u8; 64]],
     n: usize,
-    out: Planes,
+    bitmaps: &Bitmaps,
+    kinds: &mut [[u8; 64]],
     cpu: Neon,
 ) {
     let mrg_lo = if options.ts { MERGED_LUTS.lo_ts } else { MERGED_LUTS.lo };
@@ -59,8 +60,9 @@ pub(super) fn classify_neon(
     let mut cw: u64 = 0;
     let mut cs: u64 = 0;
     let nb_ceil = n.div_ceil(64);
-    let (src, out) = (&src[..nb_ceil], out.first(nb_ceil));
-    let Planes {
+    let (src, kind) = (&src[..nb_ceil], &mut kinds[..nb_ceil]);
+    let bitmaps = bitmaps.first(nb_ceil);
+    let Bitmaps {
         token_start: st,
         word,
         keyword_initial: kwinit,
@@ -68,8 +70,7 @@ pub(super) fn classify_neon(
         digit_dot,
         misc,
         opener,
-        kinds: kind,
-    } = out;
+    } = bitmaps;
     for b in 0..nb_ceil {
         // The last block reads up to 63 bytes of PAD past n, masked out below.
         let (q, _) = src[b].as_chunks::<16>();
@@ -86,22 +87,22 @@ pub(super) fn classify_neon(
 
         let wordm = mm64(c0.word, c1.word, c2.word, c3.word);
         let wsm = mm64(c0.ws, c1.ws, c2.ws, c3.ws);
-        word[b] = wordm;
-        digit_dot[b] = mm64(c0.digit_dot, c1.digit_dot, c2.digit_dot, c3.digit_dot);
-        kwinit[b] = mm64(c0.kwinit, c1.kwinit, c2.kwinit, c3.kwinit);
-        opch[b] = mm64(c0.opch, c1.opch, c2.opch, c3.opch);
-        misc[b] = mm64(c0.misc, c1.misc, c2.misc, c3.misc);
-        opener[b] = mm64(c0.opener, c1.opener, c2.opener, c3.opener);
+        word.set_block(b, wordm);
+        digit_dot.set_block(b, mm64(c0.digit_dot, c1.digit_dot, c2.digit_dot, c3.digit_dot));
+        kwinit.set_block(b, mm64(c0.kwinit, c1.kwinit, c2.kwinit, c3.kwinit));
+        opch.set_block(b, mm64(c0.opch, c1.opch, c2.opch, c3.opch));
+        misc.set_block(b, mm64(c0.misc, c1.misc, c2.misc, c3.misc));
+        opener.set_block(b, mm64(c0.opener, c1.opener, c2.opener, c3.opener));
 
         let wprev = (wordm << 1) | cw;
         let sprev = (wsm << 1) | cs;
         cw = wordm >> 63;
         cs = wsm >> 63;
         // A byte starts a token unless it continues a whitespace or word run
-        st[b] = !((wsm & sprev) | (wordm & wprev));
+        st.set_block(b, !((wsm & sprev) | (wordm & wprev)));
     }
     // Zero PAD bytes classify as a token start, which would mint spurious tokens past n.
-    mask_tail([st, word, kwinit, opch, digit_dot, misc, opener], n);
+    mask_tail(&bitmaps, n, cpu);
 }
 
 #[cpu_version(Neon)]

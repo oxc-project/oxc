@@ -1,8 +1,6 @@
 //! Diagnostic coverage for every code class. Each positive test has a
 //! `*_never_flagged` counterpart: valid input must emit nothing.
 
-#![cfg(target_endian = "little")]
-
 use std::str;
 
 use oxc_lexer::{DiagCode, Diagnostic, LexOptions, TokenKind, testing::lex_with_cpu};
@@ -95,6 +93,18 @@ fn operators_across_batches(cpu: DynCpu) {
             let kinds = res.kinds()[..res.token_count()].iter().copied();
             let kinds: Vec<_> = kinds.filter(|kind| !kind.is_trivia()).collect();
             assert_eq!(kinds, expected, "at {start}");
+        }
+    }
+}
+
+/// The four chars of `>>>=` are not all of the run.
+#[test_cpus]
+fn operator_after_longest_operator(cpu: DynCpu) {
+    use TokenKind::{Ident, MinusMinus, PlusPlus, URShiftEq};
+    for ts in [false, true] {
+        for (source, operator) in [("a>>>=++b", PlusPlus), ("a>>>=--b", MinusMinus)] {
+            let res = lex_with_cpu(source, LexOptions { ts, ..Default::default() }, cpu);
+            assert_eq!(res.kinds()[..res.token_count()], [Ident, URShiftEq, operator, Ident]);
         }
     }
 }

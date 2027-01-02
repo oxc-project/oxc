@@ -29,77 +29,44 @@ use crate::{
 
 use super::options::{DEFAULT_REFRESH_REG, DEFAULT_REFRESH_SIG, ReactRefreshOptions};
 
-/// Parse a string into a `RefreshIdentifierResolver` and convert it into an `Expression`
+/// Store names so each generated helper call gets its own AST nodes.
 #[derive(Debug)]
 enum RefreshIdentifierResolver<'a> {
-    /// Simple IdentifierReference (e.g. `$RefreshReg$`)
-    Identifier(IdentifierReference<'a>),
-    /// StaticMemberExpression (object, property) (e.g. `window.$RefreshReg$`)
-    Member((IdentifierReference<'a>, IdentifierName<'a>)),
-    /// Used for `import.meta` expression (e.g. `import.meta.$RefreshReg$`)
-    Expression(Expression<'a>),
+    /// `$RefreshReg$` or `window.$RefreshReg$`
+    Identifier(Ident<'a>, Option<Ident<'a>>),
+    /// `import.meta` or `import.meta.$RefreshReg$`
+    ImportMeta(Option<Ident<'a>>),
 }
 
 impl<'a> RefreshIdentifierResolver<'a> {
-    /// Parses a string into a RefreshIdentifierResolver
     pub fn parse(input: &str, ast: &AstBuilder<'a>) -> Self {
         let mut parts = input.split('.');
-
-        let first_part = parts.next().unwrap();
-        let Some(second_part) = parts.next() else {
-            // Handle simple identifier reference
-            return Self::Identifier(IdentifierReference::new(
-                SPAN,
-                Str::from_str_in(input, ast),
-                ast,
-            ));
-        };
-
-        if first_part == "import" && second_part == "meta" {
-            // Handle `import.meta.$RefreshReg$` expression
-            let mut expr = Expression::new_import_meta(SPAN, ast);
-            if let Some(property) = parts.next() {
-                expr = Expression::new_static_member_expression(
-                    SPAN,
-                    expr,
-                    IdentifierName::new(SPAN, Str::from_str_in(property, ast), ast),
-                    false,
-                    ast,
-                );
-            }
-            return Self::Expression(expr);
+        let first = parts.next().unwrap();
+        let second = parts.next();
+        if first == "import" && second == Some("meta") {
+            return Self::ImportMeta(parts.next().map(|name| Ident::from_str_in(name, ast)));
         }
-
-        // Handle `window.$RefreshReg$` member expression
-        let object = IdentifierReference::new(SPAN, Str::from_str_in(first_part, ast), ast);
-        let property = IdentifierName::new(SPAN, Str::from_str_in(second_part, ast), ast);
-        Self::Member((object, property))
+        Self::Identifier(
+            Ident::from_str_in(first, ast),
+            second.map(|name| Ident::from_str_in(name, ast)),
+        )
     }
 
-    /// Converts the RefreshIdentifierResolver into an Expression
     pub fn to_expression(&self, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
-        match self {
-            Self::Identifier(ident) => {
-                let reference_id = ctx.create_unbound_reference(ident.name, ReferenceFlags::Read);
-                Expression::new_identifier_with_reference_id(
-                    ident.span,
-                    ident.name,
-                    reference_id,
-                    ctx,
-                )
+        let (object, property) = match *self {
+            Self::Identifier(name, property) => {
+                (ctx.create_unbound_ident_expr(SPAN, name, ReferenceFlags::Read), property)
             }
-            Self::Member((ident, property)) => {
-                let reference_id = ctx.create_unbound_reference(ident.name, ReferenceFlags::Read);
-                let ident = Expression::new_identifier_with_reference_id(
-                    ident.span,
-                    ident.name,
-                    reference_id,
-                    ctx,
-                );
-                Expression::new_static_member_expression(SPAN, ident, property.clone(), false, ctx)
-            }
-            Self::Expression(expr) => expr.clone_in(ctx.allocator()),
-        }
+            Self::ImportMeta(property) => (Expression::new_import_meta(SPAN, ctx), property),
+        };
+        let Some(property) = property else { return object };
+        Expression::new_static_member_expression(
+            SPAN,
+            object,
+            IdentifierName::new(SPAN, property, ctx),
+            false,
+            ctx,
+        )
     }
 }
 

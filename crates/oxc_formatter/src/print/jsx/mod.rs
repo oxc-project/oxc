@@ -8,7 +8,7 @@ pub mod opening_element;
 use child_list::{FormatChildrenResult, FormatJsxChildList, JsxChildListLayout};
 use element::AnyJsxTagWithChildren;
 use opening_element::FormatOpeningElement;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     Format,
@@ -16,11 +16,19 @@ use crate::{
     format_args,
     formatter::{
         prelude::*,
-        trivia::{DanglingIndentMode, FormatDanglingComments},
+        trivia::{
+            DanglingIndentMode, FormatDanglingComments, FormatLeadingComments,
+            FormatTrailingComments,
+        },
     },
     utils::{
-        expression::as_call_expression_without_chain_wrappers,
+        expression::{
+            as_call_expression_without_chain_wrappers, expression_comments_start,
+            outer_comments_end,
+        },
+        format_node_without_trailing_comments::format_content_hiding_comments_after,
         tailwindcss::tailwind_context_for_jsx_attribute,
+        typecast::is_inline_block,
     },
     write,
 };
@@ -57,7 +65,13 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXClosingElement<'a>> {
             }
         });
 
-        write!(f, ["</", &format_name, ">",]);
+        // A line comment ends its line before the `>`: behind it, it would be text
+        let has_line_comment =
+            f.comments().comments_before(self.span.end).iter().any(Comment::is_line);
+        write!(f, ["</", &format_name]);
+        let comments = f.context().comments().comments_before(self.span.end);
+        write!(f, FormatTrailingComments::Comments(comments));
+        write!(f, [has_line_comment.then_some(line_suffix_boundary()), ">"]);
     }
 }
 
@@ -127,15 +141,24 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXClosingFragment> {
     }
 }
 
+/// Writes `a:b` or `a.b`, which reads as one word: the comments inside it trail it.
+fn write_tag_name<'a>(
+    span: Span,
+    name: &impl Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    format_content_hiding_comments_after(name, span.start, f);
+}
+
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXNamespacedName<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.namespace(), ":", self.name()]);
+        write_tag_name(self.span, &format_args!(self.namespace(), ":", self.name()), f);
     }
 }
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXMemberExpression<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, [self.object(), ".", self.property()]);
+        write_tag_name(self.span, &format_args!(self.object(), ".", self.property()), f);
     }
 }
 
@@ -161,8 +184,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
                 let format_comments = format_with(|f| write_empty_container(self.span, f));
                 write!(f, [group(&format_args!("{", format_comments, "}"))]);
             } else {
-                let should_inline = self.expression.as_expression().is_some_and(|expression| {
-                    container_inlines(expression, true, self.span.end, f)
+                let should_inline = self.expression().as_expression().is_some_and(|expression| {
+                    container_inlines(&expression, true, self.span.end, f)
                 });
 
                 let format_expression = format_with(|f| {
@@ -181,9 +204,9 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
         } else {
             // JSXAttributeValue
             let should_inline = self
-                .expression
+                .expression()
                 .as_expression()
-                .is_some_and(|expression| container_inlines(expression, false, self.span.end, f));
+                .is_some_and(|expression| container_inlines(&expression, false, self.span.end, f));
 
             if should_inline {
                 write!(f, ["{", self.expression(), line_suffix_boundary(), "}"]);
@@ -207,22 +230,22 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXExpressionContainer<'a>> {
 /// with no comment before it or between it and the `}`,
 /// counting from its right edge leaf ([`right_edge_leaf_end`]): `{ok ? b : (c // c` + break + `)}` too.
 /// Also for a host whose braces lay out as a container's (`ExpressionLayout::JsxContainer`).
-pub fn container_inlines(
-    expression: &Expression<'_>,
+pub fn container_inlines<'a>(
+    expression: &AstNode<'_, 'a, Expression<'a>>,
     child: bool,
     end: u32,
-    f: &JsFormatter<'_, '_>,
+    f: &JsFormatter<'_, 'a>,
 ) -> bool {
     let inlines = inlines_in_jsx_container(expression)
         || (child
             && matches!(
-                expression,
+                expression.inner(),
                 Expression::ConditionalExpression(_)
                     | Expression::LogicalExpression(_)
                     | Expression::BinaryExpression(_)
             ));
     inlines
-        && !f.comments().has_comment_before(expression.span().start)
+        && !f.comments().has_comment_before(expression_comments_start(expression, f))
         && !f.comments().has_comment_in_range(right_edge_leaf_end(expression, f), end)
 }
 
@@ -323,7 +346,17 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
                 f.context_mut().push_tailwind_context(ctx);
             }
 
-            write!(f, ["=", value]);
+            write!(f, "=");
+            let value_start = value.span().start;
+            // Behind a line comment before the `=`, the ones behind it start a line too
+            if f.comments().starts_with_comment_line(value_start)
+                || (f.comments().has_comment_before(value_start)
+                    && f.comments().line_comment_of_may_wait(self.span.start))
+            {
+                write!(f, indent(&format_args!(hard_line_break(), value)));
+            } else {
+                write!(f, value);
+            }
 
             if tailwind_ctx_to_push.is_some() {
                 f.context_mut().pop_tailwind_context();
@@ -357,11 +390,24 @@ fn write_jsx_spread<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) {
     let argument_span = argument.span();
+    // Those in the dropped parens at the argument's left edge too
+    let comments_start = outer_comments_end(&argument, f);
     let comments = f.context().comments();
-    let has_comment = comments.has_comment_before(argument_span.start)
+    // One staying on the argument's line, behind the `...`, needs no line of its own
+    let has_comment = comments
+        .comments_before(comments_start)
+        .iter()
+        .any(|c| !(comments.is_binding_comment(c) && is_inline_block(c)))
         || comments.has_comment_in_range(argument_span.end, span.end);
     let format_inner = format_with(|f| {
-        write!(f, [format_leading_comments(argument_span), "...", argument]);
+        // Before the `...`, except one behind it that binds to the argument
+        // (DIVERGENCES.md#jsx-spread-suppression)
+        let comments = f.context().comments();
+        let (before, after) = comments.split_at_token_before(comments_start);
+        let count = after.iter().take_while(|c| !comments.is_binding_comment(c)).count();
+        let leading = &comments.comments_before(comments_start)[..before.len() + count];
+        f.context_mut().comments_mut().carry_suppression(leading, argument_span.start);
+        write!(f, [FormatLeadingComments::Comments(leading), "...", argument]);
     });
 
     write!(f, "{");

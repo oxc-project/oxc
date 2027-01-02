@@ -7,11 +7,90 @@ use oxc_syntax::{
     precedence::{GetPrecedence, Precedence},
 };
 
-use super::{InlineFunction, PeepholeOptimizations};
+use super::{ArgumentOrder, ArgumentPlan, InlineFunction, Operand, PeepholeOptimizations, Source};
 use crate::{TraverseCtx, generated::ancestor::Ancestor, literal_size};
+
+/// A shrinking site can disappear before the next pass. Only charge growth
+/// against the shared saving from removing the declaration.
+#[derive(Default)]
+pub(super) struct CallSites {
+    calls: usize,
+    growth: usize,
+    pub(super) inline_all: bool,
+}
+
+impl CallSites {
+    pub(super) fn new(inline_all: bool) -> Self {
+        Self { inline_all, ..Self::default() }
+    }
+
+    pub(super) fn record(&mut self, site: InlineCost) {
+        self.calls += 1;
+        self.growth = self.growth.saturating_add(site.growth());
+    }
+
+    pub(super) fn finish(
+        &mut self,
+        references: impl FnOnce() -> usize,
+        declaration: usize,
+    ) -> bool {
+        if self.calls == 0 {
+            return false;
+        }
+        // Scoping still counts dropped references. Any unpriced read keeps the helper.
+        let profitable = self.calls == references() && self.growth < declaration;
+        self.inline_all |= profitable;
+        self.calls = 0;
+        self.growth = 0;
+        profitable
+    }
+}
+
+/// Estimated printed bytes that differ between the original and inlined code.
+#[derive(Clone, Copy, Default)]
+pub(in crate::peephole) struct InlineCost {
+    removed: usize,
+    added: usize,
+}
+
+impl InlineCost {
+    pub(super) fn shrinks(self) -> bool {
+        self.added < self.removed
+    }
+
+    fn growth(self) -> usize {
+        self.added.saturating_sub(self.removed)
+    }
+
+    fn shrinks_group(self, calls: usize, declaration: usize, setup: usize) -> bool {
+        setup.saturating_add(self.growth().saturating_mul(calls)) < declaration
+    }
+
+    pub(super) fn profitable_statement_helper(body: usize, arity: usize, calls: usize) -> bool {
+        let site = Self { removed: call_syntax(arity) + arity, added: body };
+        let declaration = "function f(){}".len() + arity + arity.saturating_sub(1) + body;
+        site.shrinks_group(calls, declaration, 0)
+    }
+
+    pub(in crate::peephole) fn add_binding(&mut self, param: usize, argument: usize, reads: usize) {
+        self.removed += param + argument;
+        self.added =
+            self.added.saturating_add(reads.saturating_mul(argument.saturating_sub(param)));
+    }
+
+    pub(in crate::peephole) fn has_bindings(self) -> bool {
+        self.removed != 0
+    }
+
+    pub(in crate::peephole) fn shrinks_iife(mut self, arrow: bool) -> bool {
+        self.removed += if arrow { "(=>)()" } else { "function(){return}()" }.len();
+        self.shrinks()
+    }
+}
 
 pub(super) fn literal_cost(expr: &Expression<'_>) -> Option<usize> {
     match expr {
+        Expression::NumericLiteral(n) if n.value.is_nan() => Some("NaN".len()),
         Expression::NumericLiteral(n) => literal_size::finite_number(n.value),
         Expression::StringLiteral(s) if s.value.len() <= 64 => {
             literal_size::constant_upper_bound(&ConstantValue::String(s.value))
@@ -28,8 +107,13 @@ pub(super) fn call_syntax(arity: usize) -> usize {
     "f()".len() + arity.saturating_sub(1)
 }
 
-// Both the binding and the sole read of each parameter are one byte after mangling.
-pub(super) fn declaration_cost(arity: usize, syntax: usize, initializer: bool) -> usize {
+// Each parameter binding and each read costs one byte after mangling.
+pub(super) fn declaration_cost(
+    arity: usize,
+    reads: usize,
+    syntax: usize,
+    initializer: bool,
+) -> usize {
     let header = if initializer {
         // The declarator can share a keyword with its neighbours. A function
         // expression might still be shortened to an arrow on a later pass.
@@ -37,31 +121,123 @@ pub(super) fn declaration_cost(arity: usize, syntax: usize, initializer: bool) -
     } else {
         "function f(){return}".len()
     };
-    header + 2 * arity + arity.saturating_sub(1) + syntax
+    header + arity + reads + arity.saturating_sub(1) + syntax
+}
+
+impl ArgumentPlan {
+    fn prefix_cost(self) -> usize {
+        "()".len() + "a=,".len() * self.saved.count() + self.effects.count()
+    }
 }
 
 impl<'a> InlineFunction<'a> {
-    pub(super) fn replacement_cost(
+    pub(super) fn copy_cost(&self, call: &CallExpression<'a>) -> Option<usize> {
+        if matches!(self.order, ArgumentOrder::Direct) {
+            return Some(0);
+        }
+        let mut cost = 0;
+        for operand in self.operands {
+            if operand.copy
+                && let Source::Argument(index) = operand.source
+            {
+                let Some(arg) = call.arguments.get(usize::from(index)) else { continue };
+                cost += match arg {
+                    Argument::Identifier(_) => 1,
+                    arg => literal_cost(arg.to_expression())?,
+                };
+            }
+        }
+        Some(cost)
+    }
+
+    pub(super) fn profitable_with_temporaries(
+        &self,
+        arguments: ArgumentPlan,
+        calls: usize,
+    ) -> bool {
+        let slots = arguments.saved.count();
+        let site = InlineCost {
+            removed: call_syntax(usize::from(self.arity)),
+            added: self.syntax + self.operands.len() + arguments.prefix_cost(),
+        };
+        site.shrinks_group(calls, self.declaration_cost, "var ".len() + 2 * slots)
+    }
+
+    pub(super) fn site_cost(
         &self,
         call: &CallExpression<'a>,
+        arguments: ArgumentPlan,
+        copies: usize,
+        ctx: &TraverseCtx<'a>,
+    ) -> InlineCost {
+        let mut removed =
+            call_syntax(call.arguments.len()) + usize::from(self.explicit_receiver) * ".call".len();
+        if let ArgumentOrder::Check { used, .. } = self.order {
+            let retained = used.union(arguments.effects);
+            if retained.count() < call.arguments.len() {
+                for (index, arg) in call.arguments.iter().enumerate() {
+                    if !retained.contains(index) {
+                        // Credit only a lower bound. Escaping can make a string longer.
+                        removed += match arg {
+                            Argument::StringLiteral(s) => s.value.len() + 2,
+                            Argument::BooleanLiteral(_) => literal_size::BOOLEAN,
+                            Argument::NullLiteral(_) => literal_size::NULL,
+                            _ => 1,
+                        };
+                    }
+                }
+            }
+        }
+        InlineCost { removed, added: self.replacement_cost(call, arguments, ctx) + copies }
+    }
+
+    fn replacement_cost(
+        &self,
+        call: &CallExpression<'a>,
+        arguments: ArgumentPlan,
         ctx: &TraverseCtx<'a>,
     ) -> usize {
         let mut cost = self.syntax;
-        for (&(parent, adjacent), arg) in self.operands.iter().zip(&call.arguments) {
+        for &Operand { source, parent, adjacent, .. } in self.operands {
+            let Source::Argument(index) = source else { continue };
+            // Missing arguments have no source bytes to cancel against a read.
+            let Some(arg) = call.arguments.get(usize::from(index)) else {
+                cost += "void 0".len() + parens(Precedence::Prefix, parent);
+                continue;
+            };
             if parent != Precedence::Lowest {
                 let arg = arg.to_expression();
-                cost += parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg);
+                cost += if adjacent.needs_indirect_call(arg) {
+                    "(0,)".len()
+                } else {
+                    parens(argument_precedence(arg, ctx), parent) + adjacent.space(arg)
+                };
             }
         }
+        if !arguments.effects.is_empty() {
+            return cost + arguments.prefix_cost();
+        }
+        if matches!(self.body, Expression::SequenceExpression(_)) {
+            return cost + 2;
+        }
         let result = match self.body {
-            Expression::Identifier(_) => {
-                let arg = call.arguments[0].to_expression();
+            Expression::Identifier(_) | Expression::ThisExpression(_) => {
+                let Source::Argument(index) = self.operands[0].source else {
+                    let indirect = matches!(ctx.parent(), Ancestor::UnaryExpressionArgument(p)
+                        if p.operator().is_delete() || (p.operator().is_typeof()
+                            && matches!(self.operands[0].source, Source::Global(_))));
+                    return cost + usize::from(indirect) * "(0,)".len();
+                };
+                let Some(arg) = call.arguments.get(usize::from(index)) else { return cost };
+                let arg = arg.to_expression();
                 if PeepholeOptimizations::should_keep_indirect_access(arg, ctx) {
                     return "(0,)".len();
                 }
                 argument_precedence(arg, ctx)
             }
-            Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_) => {
+            Expression::StaticMemberExpression(_)
+            | Expression::ComputedMemberExpression(_)
+            | Expression::ChainExpression(_) => {
                 if matches!(
                     ctx.parent(),
                     Ancestor::CallExpressionCallee(_)
@@ -71,7 +247,7 @@ impl<'a> InlineFunction<'a> {
                 {
                     cost += "(0,)".len();
                 }
-                Precedence::Member
+                precedence(self.body)
             }
             Expression::NumericLiteral(n) if matches!(ctx.parent(), Ancestor::StaticMemberExpressionObject(p) if !p.optional()) =>
             {
@@ -169,6 +345,7 @@ pub(super) fn precedence(expr: &Expression<'_>) -> Precedence {
 pub(super) enum Adjacent {
     None,
     Dot,
+    Call,
     Plus,
     Minus,
 }
@@ -203,9 +380,13 @@ impl From<UpdateOperator> for Adjacent {
 }
 
 impl Adjacent {
+    pub(super) fn needs_indirect_call(self, expr: &Expression<'_>) -> bool {
+        self == Self::Call && PeepholeOptimizations::needs_indirect_call(expr)
+    }
+
     pub(super) fn space(self, expr: &Expression<'_>) -> usize {
         match self {
-            Self::None => 0,
+            Self::None | Self::Call => 0,
             Self::Dot => match expr {
                 Expression::NumericLiteral(n) => dot_space(n.value),
                 _ => 0,

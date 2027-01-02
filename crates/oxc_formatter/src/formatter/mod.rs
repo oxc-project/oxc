@@ -36,6 +36,7 @@ pub use self::{
     formatter_js::{JsFormatter, JsFormatterExt},
 };
 use oxc_allocator::ArenaVec;
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
     Arguments, Document, FormatElement, FormatSession, FormatState, Formatted, Formatter,
 };
@@ -43,19 +44,22 @@ use oxc_formatter_core::{
 /// The `format` function takes an [`Arguments`] struct and returns the resulting formatting IR.
 ///
 /// The [`Arguments`] instance can be created with the [`format_args!`].
+///
+/// # Errors
+/// The session's Tailwind sorter failed.
 pub fn format<'ast>(
     context: JsFormatContext<'ast>,
     session: &FormatSession<'ast>,
     arguments: Arguments<'_, 'ast, JsFormatContext<'ast>>,
-) -> Formatted<'ast, JsFormatContext<'ast>> {
+) -> Result<Formatted<'ast, JsFormatContext<'ast>>, OxcDiagnostic> {
     // A root `Document` owns a fresh class scope;
     // a root nested on the same session (a JSDoc snippet) must not take its host's classes.
     let session = session.with_new_tailwind_scope();
     let (elements, context) = build_ir(context, &session, arguments);
 
-    let ir = Document::new(elements, session.take_sorted_tailwind_classes());
+    let ir = Document::new(elements, session.take_sorted_tailwind_classes()?);
 
-    Formatted::new(ir, context)
+    Ok(Formatted::new(ir, context))
 }
 
 /// Builds the IR on `session` as is, returning it with the context.

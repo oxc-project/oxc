@@ -109,6 +109,7 @@ fn test() {
     fn settings() -> serde_json::Value {
         serde_json::json!({
             "settings": { "jsx-a11y": {
+                "polymorphicPropName": "as",
                 "components": {
                     "HTMLTop": "html",
                 }
@@ -127,6 +128,9 @@ fn test() {
         (r"<html lang />;", None, None),
         (r"<HTML />;", None, None),
         ("<HTMLTop lang='en' />", None, Some(settings())),
+        ("<HTMLTop as={'div'} />", None, Some(settings())),
+        ("<Box as={tag} />", None, Some(settings())),
+        ("<Box as={`ht${part}`} />", None, Some(settings())),
     ];
 
     let fail = vec![
@@ -140,6 +144,10 @@ fn test() {
         (r"<html lang={``} />;", None, None),
         (r#"<html lang="" />;"#, None, None),
         ("<HTMLTop />", None, Some(settings())),
+        ("<Box as={'html'} />", None, Some(settings())),
+        ("<Box as={'HTMLTop' as const} />", None, Some(settings())),
+        ("<Box as={`html`} />", None, Some(settings())),
+        ("<HTMLTop as='' />", None, Some(settings())),
     ];
 
     Tester::new(HtmlHasLang::NAME, HtmlHasLang::PLUGIN, pass, fail).test_and_snapshot();

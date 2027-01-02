@@ -1,6 +1,7 @@
 use crate::generated::ancestor::Ancestor;
 use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
     GlobalContext,
     constant_evaluation::ConstantValue,
@@ -60,7 +61,13 @@ impl<'a> Normalize {
 
 impl<'a> Traverse<'a> for Normalize {
     fn exit_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
-        InlineFunction::finish_pass(ctx);
+        // Check all original references before pruning. An alias or property write
+        // could override Function.prototype.call even if it disappears later.
+        let scoping = ctx.scoping.scoping();
+        ctx.state
+            .symbols
+            .explicit_receivers
+            .retain(|symbol, calls| *calls == scoping.get_resolved_reference_ids(*symbol).len());
         if self.options.remove_unnecessary_use_strict && node.source_type.is_module() {
             node.directives.drain_filter(|d| d.is_use_strict());
         }
@@ -112,7 +119,6 @@ impl<'a> Traverse<'a> for Normalize {
         ctx: &mut TraverseCtx<'a>,
     ) {
         ctx.state.preserved_comments.record_list(ctx.ancestry.parent(), stmts);
-        InlineFunction::preview(stmts, ctx);
     }
 
     fn exit_statements(
@@ -173,11 +179,23 @@ impl<'a> Traverse<'a> for Normalize {
         {
             return;
         }
+        // Fold before inlining turns a binding into a value. Script globals
+        // and names resolved through `with` can denote configurable properties.
+        if let Expression::UnaryExpression(e) = expr
+            && e.operator.is_delete()
+            && let Expression::Identifier(id) = &e.argument
+            && let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+            && ctx.scoping().symbol_scope_id(symbol) != ctx.scoping().root_scope_id()
+            && !ctx
+                .scoping()
+                .scope_ancestors(ctx.current_scope_id())
+                .any(|scope| ctx.scoping().scope_flags(scope).is_with())
+        {
+            let result = Expression::new_boolean_literal(e.span, false, ctx);
+            ctx.replace_expression(expr, result);
+            return;
+        }
         if let Some(e) = match expr {
-            Expression::CallExpression(call) => {
-                InlineFunction::preview_call(call, ctx);
-                None
-            }
             Expression::Identifier(ident) => Self::try_compress_identifier(ident, ctx),
             Expression::UnaryExpression(e) if e.operator.is_void() => {
                 Self::fold_void_ident(e, ctx);
@@ -201,6 +219,12 @@ impl<'a> Traverse<'a> for Normalize {
     }
 
     fn exit_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(id) = InlineFunction::explicit_call_target(e)
+            && let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id()
+            && ctx.scoping().symbol_flags(symbol).is_function()
+        {
+            *ctx.state.symbols.explicit_receivers.entry(symbol).or_default() += 1;
+        }
         Self::set_no_side_effects_to_call_expr(e, ctx);
     }
 
@@ -249,7 +273,7 @@ impl<'a> Traverse<'a> for Normalize {
             return;
         }
         if e.operator.is_delete()
-            && let Some(member) = e.argument.get_inner_expression().as_member_expression()
+            && let Some(member) = e.argument.get_member_expr()
         {
             // Both flags false: `delete` installs no setter, so the hazard applies
             // only when depth > 1 (the chained intermediate object).
@@ -438,7 +462,7 @@ impl<'a> Normalize {
             && let Some(ident) = call_expr.callee.get_identifier_reference()
             && let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
             && no_side_effects.contains(&symbol_id)
-            && !scoping.symbol_is_mutated(symbol_id)
+            && !ctx.symbol_is_mutated(symbol_id)
         {
             call_expr.pure = true;
             ctx.notice_change();
@@ -460,7 +484,7 @@ impl<'a> Normalize {
         let scoping = ctx.scoping();
         let pure = if let Some(symbol_id) = scoping.get_reference(ident.reference_id()).symbol_id()
         {
-            scoping.no_side_effects().contains(&symbol_id) && !scoping.symbol_is_mutated(symbol_id)
+            scoping.no_side_effects().contains(&symbol_id) && !ctx.symbol_is_mutated(symbol_id)
         } else {
             let name = ident.name.as_str();
             let args = &new_expr.arguments;
@@ -531,6 +555,11 @@ impl<'a> Normalize {
         if ctx.is_tree_shake_only() && !key_is_unsafe {
             return;
         }
+        let effect = if key_is_unsafe {
+            MemberWriteEffect::MayMutatePrototype
+        } else {
+            MemberWriteEffect::Hazard
+        };
         let mut depth = 1u32;
         let mut object = object;
         let base = loop {
@@ -539,24 +568,19 @@ impl<'a> Normalize {
                 break ident;
             }
             let Some(member) = inner.as_member_expression() else {
-                // No identifier base (`f().x`, `(a?.b).c`, `this.x`, …) —
-                // nothing droppable resolves through these, so no hazard to
-                // record.
+                // In a complex receiver such as `o.read().x` or `(flag ? o : p).x`,
+                // a MemberWriteTarget reference can still observe earlier writes.
+                ComplexReceiver { ctx, effect }.visit_expression(inner);
                 return;
             };
-            depth += 1;
             object = member.object();
+            depth += 1;
         };
         if !(is_read_modify || depth > 1 || key_is_unsafe) {
             return;
         }
         let Some(symbol_id) = ctx.scoping().get_reference(base.reference_id()).symbol_id() else {
             return;
-        };
-        let effect = if key_is_unsafe {
-            MemberWriteEffect::MayMutatePrototype
-        } else {
-            MemberWriteEffect::Hazard
         };
         ctx.state.symbols.record_member_write_effect(symbol_id, effect);
     }
@@ -570,6 +594,22 @@ impl<'a> Normalize {
                 .is_some_and(ScopeFlags::is_strict_mode)
         {
             body.directives.drain_filter(|d| d.is_use_strict());
+        }
+    }
+}
+
+struct ComplexReceiver<'a, 'b> {
+    ctx: &'b mut TraverseCtx<'a>,
+    effect: MemberWriteEffect,
+}
+
+impl<'a> VisitJs<'a> for ComplexReceiver<'a, '_> {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        let reference = self.ctx.scoping().get_reference(ident.reference_id());
+        if reference.flags().is_member_write_target()
+            && let Some(symbol_id) = reference.symbol_id()
+        {
+            self.ctx.state.symbols.record_member_write_effect(symbol_id, self.effect);
         }
     }
 }

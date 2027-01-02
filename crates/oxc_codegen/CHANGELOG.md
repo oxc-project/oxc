@@ -4,6 +4,70 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 56a7a3a parser: Preserve comments around parenthesized type predicates (#32469) (Cameron)
+- da0a410 codegen: Preserve private `in` comments and move final operand line comments after `return` statements (#32468) (Cameron)
+- e0df8e9 parser: Keep comments on expressions and types when stripping parentheses (#32460) (Cameron)
+- 380da9d codegen: Keep legal comments inline before using bindings (#32466) (Cameron)
+- fe28af6 codegen: Keep legal comments inline after async in arrow functions (#32465) (Cameron)
+- da1a304 codegen: Keep comments after the class keyword in class expressions (#32461) (Cameron)
+- a91f78b codegen: Keep object properties valid around commented shorthand values (#32459) (Cameron)
+- cf12116 codegen: Separate JSX from less-than operators when minifying (#32456) (Cameron)
+- edb9fc9 codegen: Stabilize switch case comment indentation after DCE (#32448) (Cameron)
+- e39ec05 codegen: Retain trailing comments on object property values (#32413) (Cameron)
+- c947a2e codegen: Align leading asterisks in multiline block comments (#32327) (Cameron)
+- 3b1e6e0 codegen: Preserve comments after modifiers in exported TypeScript declarations (#32326) (Cameron)
+- a110cb3 codegen: Keep trailing statement comments inline (#32320) (Cameron)
+- 4cc4fef codegen: Parenthesize TypeScript casts before less-than comparisons (#32292) (Cameron)
+- 75cd430 codegen: Disambiguate arrow functions in minified TypeScript conditionals (#32282) (Cameron)
+- 3e59106 codegen: Keep comments inline before break and continue labels (#32199) (Cameron)
+- e684792 codegen: Preserve trailing comments after a hashbang (#32194) (Cameron)
+- 3a37c6d codegen: Print comments around array holes as a single group (#32060) (Cameron)
+- 438ff17 codegen: Avoid double parentheses around commented `yield` sequences (#32057) (Cameron)
+- 00398bc codegen: Print adjacent operand comments as a single group (#32051) (Cameron)
+- 6357257 codegen: Preserve comments after trailing commas in TypeScript enums and tuple types (#32049) (Cameron)
+- f9be191 codegen: Keep trailing comments inside parenthesized assignments (#32036) (Cameron)
+- 05df585 codegen: Keep trailing comments inside parenthesized callees (#32034) (Cameron)
+- 02f7ca6 codegen: Keep comments inside parenthesized sequence expressions in JSX (#32032) (Cameron)
+- ba2af30 codegen: Keep comments inside parenthesized sequence expressions in arrays (#32030) (Cameron)
+- 6933e24 codegen: Preserve comments after trailing commas in TypeScript type parameter lists (#32025) (Cameron)
+- e0fdf9e codegen: Preserve comments around TypeScript type parameter modifiers (#32022) (Cameron)
+- 3c79417 codegen: Preserve dangling comments in `else if` chains (#32020) (Cameron)
+- 30affc9 codegen: Keep arrow parameter parentheses when comments break the line (#32019) (Cameron)
+- 4e915be codegen: Keep leading comments with PURE calls after `throw` (#32001) (Cameron)
+- 4ee45e1 codegen: Keep trailing comments inside wrapped `yield` arguments (#32000) (Cameron)
+- 0534001 codegen: Keep trailing comments inside wrapped binary expressions (#31999) (Cameron)
+- ee49547 codegen: Avoid trailing spaces after object property colons (#31926) (Cameron)
+
+### ⚡ Performance
+
+- 1637d2e codegen: Inline empty comment slot checks (#32446) (Cameron)
+- 5cc1b13 codegen: Pack source map UTF-16 columns into 16-byte blocks (#32399) (Cameron)
+- 4aaa513 codegen: Track generated UTF-16 columns in a single pass (#32398) (Cameron)
+- d232e04 codegen: Bound backward source map line searches (#32368) (Cameron)
+- 048e5b0 codegen: Reuse trimmed lines when aligning block comments (#32335) (Cameron)
+- 07aee70 syntax: Use memchr3 to find line terminators (#32334) (Cameron)
+- 292e5fb codegen: Skip byte comparisons for borrowed source map names (#32003) (Cameron)
+- 748953c codegen: Write commas and optional spaces together (#31996) (Cameron)
+- d0db66a codegen: Move multiline and quoted argument printing off the hot path (#31981) (Cameron)
+- e95b661 codegen: Print common call arguments directly (#31977) (Cameron)
+- bfd59e4 codegen: Print static member operands directly in call and member chains (#31910) (Cameron)
+
+### 📚 Documentation
+
+- fafee83 codegen: Clarify comment placement rules for both printers (#32464) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

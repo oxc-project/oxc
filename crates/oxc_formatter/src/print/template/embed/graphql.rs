@@ -1,8 +1,6 @@
-use oxc_allocator::{Allocator, ArenaVec};
+use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_formatter_core::{
-    FormatElement, IndentWidth, dispatch_fragment_ir, format_element::LineMode,
-};
+use oxc_formatter_core::{FormatElement, dispatch_fragment_ir};
 
 use crate::{
     ast_nodes::AstNode,
@@ -59,38 +57,28 @@ pub(super) fn format_graphql_doc<'a>(
             && lines[num_lines - 1].trim().is_empty()
             && lines[num_lines - 2].trim().is_empty();
 
-        // Check if every line in the text is whitespace-only or a GraphQL comment (`# ...`).
-        // https://github.com/prettier/prettier/blob/90983f40dce5e20beea4e5618b5e0426a6a7f4f0/src/language-js/embed/graphql.js#L33-L35
-        let comments_only = lines.iter().all(|line| {
-            let trimmed = line.trim();
-            trimmed.is_empty() || trimmed.starts_with('#')
-        });
-
-        infos.push(QuasiInfo { text, comments_only, starts_with_blank_line, ends_with_blank_line });
+        infos.push(QuasiInfo { text, starts_with_blank_line, ends_with_blank_line });
     }
 
-    // Phase 2+3: Build `ir_parts`, one dispatch per non-comment quas.
+    // Phase 2+3: Build `ir_parts`, one dispatch per non-blank quasi.
     // (any failure keeps the whole template verbatim:
     // the quasis are one interleaved template, so degradation is all-or-nothing.
     // Discarding docs is safe, their Tailwind classes stay inert, see `FormatSession`)
-    // Comment-only quasis are synthesized locally.
     // The IR is re-inserted into a JS template literal built from `.cooked` values,
-    // so template-literal characters (`` ` ``, `${`, `\`) are re-escaped here
-    // for both dispatcher returned IRs and manually built comment-only IRs.
-    let allocator = f.allocator();
-    let indent_width = f.options().indent_width;
+    // so template-literal characters (`` ` ``, `${`, `\`) are re-escaped here.
     let mut ir_parts: Vec<Option<ArenaVec<'a, FormatElement<'a>>>> = Vec::with_capacity(num_quasis);
     for info in &infos {
-        let ir = if info.comments_only {
-            build_graphql_comment_ir(info.text, allocator, indent_width)
-        } else {
-            let Some(ir) = dispatch_fragment_ir(f, "graphql", info.text, None) else {
-                return false;
-            };
-            Some(ir)
+        if info.text.trim().is_empty() {
+            ir_parts.push(None);
+            continue;
+        }
+        // Nothing to print (a lone `,`) keeps the template as written
+        let Some(ir) =
+            dispatch_fragment_ir(f, "graphql", info.text, None).filter(|ir| !ir.is_empty())
+        else {
+            return false;
         };
-        let ir = ir.map(|ir| super::escape_text_in_ir(ir, f, super::escape_template_chars));
-        ir_parts.push(ir);
+        ir_parts.push(Some(super::escape_text_in_ir(ir, f, super::escape_template_chars)));
     }
 
     // Collect expressions via AstNode-aware iterator
@@ -155,45 +143,8 @@ pub(super) fn format_graphql_doc<'a>(
 struct QuasiInfo<'a> {
     /// The cooked text of the quasi (always `Some` — `None` causes early bail-out).
     text: &'a str,
-    /// Whether the quasi contains only whitespace and/or GraphQL comments.
-    comments_only: bool,
     /// Blank line at the beginning of this quasi.
     starts_with_blank_line: bool,
     /// Blank line at the end of this quasi.
     ends_with_blank_line: bool,
-}
-
-/// Build IR for a comment-only quasi
-/// <https://github.com/prettier/prettier/blob/90983f40dce5e20beea4e5618b5e0426a6a7f4f0/src/language-js/embed/graphql.js#L71>
-///
-/// Extracts comment lines, joins with hardline, and preserves blank lines between comment groups.
-fn build_graphql_comment_ir<'a>(
-    text: &str,
-    allocator: &'a Allocator,
-    indent_width: IndentWidth,
-) -> Option<ArenaVec<'a, FormatElement<'a>>> {
-    // This comes from `.cooked`, which has normalized line terminators
-    let lines: Vec<&str> = text.split('\n').map(str::trim).collect();
-    let mut parts: ArenaVec<'a, FormatElement<'a>> = ArenaVec::new_in(&allocator);
-    let mut seen_comment = false;
-
-    for (i, line) in lines.iter().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-
-        if i > 0 && lines[i - 1].is_empty() && seen_comment {
-            // Blank line before this comment group -> emit empty line + text
-            parts.push(FormatElement::Line(LineMode::Empty));
-            parts.push(FormatElement::ExpandParent);
-        } else if seen_comment {
-            parts.push(FormatElement::Line(LineMode::Hard));
-            parts.push(FormatElement::ExpandParent);
-        }
-        parts.push(FormatElement::text(allocator.alloc_str(line), indent_width));
-
-        seen_comment = true;
-    }
-
-    if parts.is_empty() { None } else { Some(parts) }
 }

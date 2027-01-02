@@ -219,6 +219,9 @@ fn test_vars_self_use() {
         "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a += a; } }",
         "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a ||= 1; } }",
         "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a = a++; } }",
+        "let n = 0; export async function load() { await import(`./mod.js?v=${++n}`); }",
+        "let n = 0; import('./mod.js', { with: { version: `${++n}` } });",
+        "const path = './mod.js'; (import(path), 0);",
     ];
     let fail = vec![
         "
@@ -516,6 +519,14 @@ fn test_vars_destructure() {
         (
             "const { a, ...rest } = obj; console.log(rest)",
             Some(json!( [{ "ignoreRestSiblings": true, "vars": "local" }] )),
+        ),
+        (
+            "const {a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r: [x, ,_y], ...rest} = obj; use(x, rest)",
+            Some(json!([{ "ignoreRestSiblings": true, "destructuredArrayIgnorePattern": "^_" }])),
+        ),
+        (
+            "const [,,,,,,,,,,,,,,,,,_x,{y, ...tail}] = xs; use(tail)",
+            Some(json!([{ "ignoreRestSiblings": true, "destructuredArrayIgnorePattern": "^_" }])),
         ),
         // https://github.com/oxc-project/oxc/issues/4888
         (
@@ -1417,6 +1428,9 @@ fn test_react() {
 #[test]
 fn test_arguments() {
     let pass = vec![
+        ("function f(a, b, c, d) { return () => d } f()", None),
+        ("function f(a, b, c, ...[d]) { return () => d } f()", None),
+        ("function f(a, b, c = (x, y) => y, d = c) { return d } f()", None),
         ("function foo(a) { return a } foo()", None),
         ("function foo(a, b) { return b } foo()", Some(json!([{ "args": "after-used" }]))),
         ("function foo(_) {} foo()", Some(json!([{ "argsIgnorePattern": "^_" }]))),

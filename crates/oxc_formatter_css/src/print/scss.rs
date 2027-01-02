@@ -2,7 +2,7 @@
 //! control directives, mixins/includes/functions, module system.
 
 use oxc_css_parser::ast::{
-    ComponentValue, InterpolableStr, SassBinaryOperatorKind, SassEach, SassFor,
+    ComponentValue, InterpolableStr, SassBinaryOperatorKind, SassEach, SassFlag, SassFor,
     SassForBoundaryKind, SassForward, SassForwardVisibilityModifierKind, SassFunction,
     SassIfAtRule, SassInclude, SassList, SassMap, SassMixin, SassModuleConfig, SassParameters,
     SassUnaryOperatorKind, SassUse, SassUseNamespaceKind, SassVariableDeclaration, SimpleBlock,
@@ -72,13 +72,17 @@ pub(super) fn write_sass_variable_declaration<'a>(
         write!(f, body);
     }
 
-    for flag in decl.flags {
+    write_sass_flags(decl.flags, f);
+    statement::write_terminator_tail_comments(f);
+}
+
+/// ` !default` / ` !global`, the comments before each stay before it
+fn write_sass_flags(flags: &[SassFlag<'_>], f: &mut CssFormatter<'_, '_>) {
+    for flag in flags {
         let span = to_span(flag.span());
         value::flush_trailing_value_comments(span.start, f);
-        write!(f, space());
-        write!(f, text(source.text_for(&span)));
+        write!(f, [space(), text(f.context().source_text().text_for(&span))]);
     }
-    statement::write_terminator_tail_comments(decl.span().end, f);
 }
 
 /// `("a",)` / `$x: "a",`: a single element followed by a comma is a one-element LIST in Sass,
@@ -257,7 +261,7 @@ pub(super) fn write_sass_map<'a>(
                     let mut filler = f.fill();
                     let key = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         value::write_list_element(&item.key, ctx, f);
-                        value::write_colon(item.colon_span.start, f);
+                        value::write_key_colon(item.colon_span.start, item.value.span().start, f);
                     });
                     let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         value::write_list_element(&item.value, ctx, f);
@@ -321,9 +325,15 @@ pub(super) fn write_sass_map<'a>(
             // `//` comments and pairs that don't fit keep their own line.
             let item_start = item.span().start;
             let item_width = item.span().end - item_start;
-            for &comment in f.context().comments().take_before(item_start) {
+            let leading = f.context().comments().take_before(item_start);
+            // A comment inside that ends its line breaks the pair, whatever its width
+            let pair_breaks = !leading.is_empty()
+                && !value_is_block
+                && value::has_breaking_comment_before(item.span().end, f);
+            for &comment in leading {
                 let comment_width = comment.span.end - comment.span.start;
                 let fits = !value_is_block
+                    && !pair_breaks
                     && u32::from(f.options().indent_width.value()) + comment_width + 2 + item_width
                         <= u32::from(f.options().line_width.value());
                 let block_after =
@@ -334,7 +344,7 @@ pub(super) fn write_sass_map<'a>(
             // Block keys never break before their value (`): "v",`), nor do block values
             if key_is_block || value_is_block {
                 value::write_component_value(&item.key, key_ctx, f);
-                value::write_colon(item.colon_span.start, f);
+                value::write_key_colon(item.colon_span.start, item.value.span().start, f);
                 write!(f, space());
             }
             if key_is_block && !value_is_block {
@@ -367,7 +377,7 @@ pub(super) fn write_sass_map<'a>(
                         } else {
                             value::write_component_value(&item.key, key_ctx, f);
                         }
-                        value::write_colon(item.colon_span.start, f);
+                        value::write_key_colon(item.colon_span.start, item.value.span().start, f);
                     });
                     let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         write_top_level_list_element(&item.value, val_ctx, f);
@@ -569,9 +579,12 @@ fn write_sass_parameters<'a>(parameters: &SassParameters<'a>, f: &mut CssFormatt
             }
             value::write_text_with_leading_comments(to_span(param.name.span()), f);
             if let Some(default) = &param.default_value {
-                value::write_colon(default.colon_span.start, f);
-                write!(f, space());
-                value::write_list_element(&default.value, ValueContext::default(), f);
+                value::write_key_colon_and_value(
+                    default.colon_span.start,
+                    default.value.span().start,
+                    |f| value::write_component_value(&default.value, ValueContext::default(), f),
+                    f,
+                );
             }
         }
         if let Some(arbitrary) = &parameters.arbitrary_param {
@@ -1024,18 +1037,17 @@ fn write_sass_module_config<'a>(config: &SassModuleConfig<'a>, f: &mut CssFormat
             value::flush_value_comments(item_span.start, f);
             let span = to_span(item.variable.span());
             write!(f, text(source.text_for(&span)));
-            value::write_colon(item.colon_span.start, f);
-            write!(f, space());
             // No first-argument gate here (cf. `write_function`):
             // config items are structurally always `$var: value` pairs, so the gate holds by construction.
             let item_ctx =
                 ValueContext { paren_break: true, map_break: true, ..ValueContext::default() };
-            write_top_level_list_element(&item.value, item_ctx, f);
-            for flag in item.flags {
-                let span = to_span(flag.span());
-                write!(f, space());
-                write!(f, text(source.text_for(&span)));
-            }
+            value::write_key_colon_and_value(
+                item.colon_span.start,
+                item.value.span().start,
+                |f| write_top_level_value(&item.value, item_ctx, f),
+                f,
+            );
+            write_sass_flags(item.flags, f);
             if i + 1 < config.items.len() {
                 value::write_group_comma(Some(config.comma_spans[i].start), f);
             } else {

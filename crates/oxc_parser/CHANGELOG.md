@@ -4,6 +4,28 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 56a7a3a parser: Preserve comments around parenthesized type predicates (#32469) (Cameron)
+- e0df8e9 parser: Keep comments on expressions and types when stripping parentheses (#32460) (Cameron)
+- d6a15f5 parser: Allow `await` identifiers in exported ambient declarations (#32276) (Cameron)
+- c01b65b parser: Reject parameter decorators on TypeScript overload signatures (#32273) (Cameron)
+- 2257300 parser: Allow `yield` parameters in interface signatures inside generators (#32268) (Cameron)
+
+### ⚡ Performance
+
+- 89118d6 parser: Decode hexadecimal escape digits with a lookup table (#32344) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

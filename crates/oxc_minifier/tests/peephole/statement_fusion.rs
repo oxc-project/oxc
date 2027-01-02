@@ -321,7 +321,7 @@ fn collapse_assignment_in_sequence() {
     test_same("function f(a) { return a = g(), h() + a }");
     test_same("function f(a, b) { return a = g(), b && a }");
     test_same("function f(a, b) { return a = g(), b ? a : c }");
-    test_same("function f(a) { return a = g(), delete a }");
+    test("function f(a) { return a = g(), delete a }", "function f(a) { return a = g(), !1 }");
     test_same("function f(a) { return a = g(), h(a) }");
     test_same("function f() { return x = g(), x < 16 }");
     test_same("x = function a() { return a = g(), a < 16 }");
@@ -693,6 +693,12 @@ fn check_equal_chain_depth(value: &str) {
 
 #[test]
 fn chain_equal_local_reads() {
+    test_smallest(
+        "export let x, y; export function setVars(value) { x = value; y = value; }",
+        "export let x, y; export function setVars(value) { y = x = value; }",
+    );
+    test_same_smallest("export let x, y; export function copy(value) { x = value, y = x }");
+    test_same_smallest("export let x, y; export function setVars(a, b) { x = a, y = b }");
     test_options_with_iterations(
         "function f(a,b,c,x) { a = x; b = x; return c = x }",
         "function f(a,b,c,x) { return c = b = a = x }",
@@ -820,7 +826,7 @@ fn collapse_update_into_following_read() {
     test_same("function f(a, b) { return a--, b + a }");
     test_same("function f(a) { return a--, a.b }");
     test_same("function f(a) { return a--, a-- }");
-    test_same("function f(a) { return a--, delete a }");
+    test("function f(a) { return a--, delete a }", "function f(a) { return a--, !1 }");
     test_same("x = function a() { return a--, a === 0 }");
     test_options_source_type(
         "var a = 0; foo((a--, a === 0))",

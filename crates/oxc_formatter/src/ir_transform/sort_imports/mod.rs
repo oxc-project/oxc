@@ -125,7 +125,7 @@ fn transform<'a>(
                         inside_multiline_import = true;
                     }
                 }
-                Tag::StartLineSuffix
+                Tag::StartLineSuffix(_)
                     if !inside_multiline_import
                         && matches!(
                             prev_elements.get(idx + 1),
@@ -135,7 +135,7 @@ fn transform<'a>(
                     tail_start = Some(idx);
                     break;
                 }
-                Tag::StartLineSuffix => inside_line_suffix = true,
+                Tag::StartLineSuffix(_) => inside_line_suffix = true,
                 Tag::EndLineSuffix => inside_line_suffix = false,
                 Tag::EndLabelled => {
                     // `EndLabelled` doesn't carry the label ID.

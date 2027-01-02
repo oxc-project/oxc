@@ -27,7 +27,7 @@ mod substitute_alternate_syntax;
 
 use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_ecmascript::constant_evaluation::{ConstantEvaluation, IsLiteralValue};
@@ -87,6 +87,30 @@ impl<'a> PeepholeOptimizations {
         } else {
             None
         }
+    }
+
+    /// Consume a comparison already matched by `extract_null_comparison_operand`.
+    fn into_null_comparison_operand(test: Expression<'a>) -> Expression<'a> {
+        let Expression::BinaryExpression(binary) = test else { unreachable!() };
+        let binary = binary.unbox();
+        if binary.right.is_null() {
+            binary.left
+        } else {
+            debug_assert!(binary.left.is_null());
+            binary.right
+        }
+    }
+
+    fn take_logical_left(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::LogicalExpression(e) = e else { unreachable!() };
+        ctx.drop_expression(&e.right);
+        e.unbox().left
+    }
+
+    fn take_logical_right(e: Expression<'a>, ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+        let Expression::LogicalExpression(e) = e else { unreachable!() };
+        ctx.drop_expression(&e.left);
+        e.unbox().right
     }
 
     /// A body-level statement is "declarative" if executing it cannot run user
@@ -230,14 +254,6 @@ impl<'a> PeepholeOptimizations {
 
     /// Whether reading a resolved symbol again could produce a different value.
     /// Imported bindings and Script-root globals can change externally.
-    ///
-    /// Uses the O(1) cached reference counts from `SymbolValue` when available,
-    /// falling back to the O(num_refs) scan in `Scoping::symbol_is_mutated` for
-    /// symbols without cached values.
-    ///
-    /// Only variable declarators have cached values (populated during
-    /// `exit_variable_declarator` → `init_symbol_value`); function declarations
-    /// and other binding kinds still take the fallback path.
     fn symbol_value_may_change(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         let scoping = ctx.scoping();
         if scoping.symbol_flags(symbol_id).is_import()
@@ -250,7 +266,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.state.symbols.value(symbol_id).is_some() {
             ctx.state.symbols.references(symbol_id).has_writes()
         } else {
-            scoping.symbol_is_mutated(symbol_id)
+            ctx.symbol_is_mutated(symbol_id)
         }
     }
 
@@ -378,7 +394,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             .body
             .iter()
             .any(|s| s.as_module_declaration().is_some_and(|m| m.source().is_some()));
-        // `enter`/`exit_function_body` are balanced, so the stack is back to its
+        // Function and arrow exits pop their body frames, so the stack is back to its
         // single program-root entry by the next pass; reset it in place rather
         // than reallocating (matching the `reset`/`clear` above).
         *ctx.state.body_frames.last_mut() = BodyFrame {
@@ -395,6 +411,18 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
 
     fn enter_function_body(&mut self, body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut frame = BodyFrame::new(ctx.current_scope_id());
+        // A single-use initializer can disappear before declarations are joined.
+        if let Some(Statement::VariableDeclaration(decl)) = body.statements.first_mut()
+            && decl.kind.is_var()
+        {
+            Self::fold_initial_var_read(decl, ctx);
+            frame.can_share_var = decl.declarations.iter().any(|d| {
+                d.id.get_binding_identifier().is_some_and(|id| {
+                    ctx.state.symbols.usage(id.symbol_id()).has_multiple_reads()
+                        && d.init.as_ref().is_some_and(|init| !init.is_literal())
+                })
+            });
+        }
         if !ctx.current_scope_flags().is_strict_mode() {
             frame.annex_b_functions =
                 inline_function::collect_nested_annex_b_functions(&body.statements);
@@ -410,7 +438,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         ctx.state.body_frames.push(frame);
     }
 
-    fn exit_function_body(&mut self, _body: &mut FunctionBody<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn exit_function(&mut self, function: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Some(body) = &function.body else { return };
+        Self::remove_unused_rest_parameter(&mut function.params, Some(body), ctx);
         ctx.state.body_frames.pop();
     }
 
@@ -440,16 +470,28 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         body: &mut ArrowFunctionBody<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let Some(expr) = body.as_expression_mut() else { return };
-        if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
-            let declaration = Statement::VariableDeclaration(vars);
-            let span = expr.span();
-            let result = expr.take_in(ctx);
-            let ret = Statement::new_return_statement(span, Some(result), ctx);
-            let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
-            Self::minimize_statements(&mut statements, ctx);
-            *body = ArrowFunctionBody::new_function_body(span, [], statements, ctx);
+        if body.is_function_body() {
+            return;
         }
+        if let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take() {
+            body.replace_with(|body| {
+                let declaration = Statement::VariableDeclaration(vars);
+                let result = body.into_expression();
+                let span = result.span();
+                let ret = Statement::new_return_statement(span, Some(result), ctx);
+                let mut statements = ArenaVec::from_array_in([declaration, ret], ctx);
+                Self::minimize_statements(&mut statements, ctx);
+                ArrowFunctionBody::new_function_body(span, [], statements, ctx)
+            });
+        }
+    }
+
+    fn exit_arrow_function_expression(
+        &mut self,
+        arrow: &mut ArrowFunctionExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::remove_unused_rest_parameter(&mut arrow.params, None, ctx);
         ctx.state.body_frames.pop();
     }
 
@@ -470,7 +512,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        InlineFunction::collect::<true>(stmts, ctx);
+        let helpers = InlineFunction::collect(stmts, ctx);
+        if !helpers.is_empty() {
+            InlineFunction::inline_statement_helpers(stmts, helpers, ctx);
+        }
     }
 
     fn exit_statements(
@@ -478,6 +523,9 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if ctx.parent().is_function_body() && ctx.state.body_frames.last().needs_inline_temps {
+            InlineFunction::inline_with_temporaries(stmts, ctx);
+        }
         if ctx.parent().is_function_body()
             && let Some(vars) = ctx.state.body_frames.last_mut().iife_vars.take()
         {
@@ -556,8 +604,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                         if !ctx.parent().is_labeled_statement()
                             && !FindNestedJump::has_loop_jump(&s.body)
                         {
-                            let body = s.body.take_in(ctx);
-                            ctx.replace_statement(stmt, body);
+                            ctx.replace_statement_with(stmt, |stmt, ctx| {
+                                let Statement::DoWhileStatement(s) = stmt else { unreachable!() };
+                                ctx.drop_expression(&s.test);
+                                s.unbox().body
+                            });
                         }
                     }
                 }
@@ -570,6 +621,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::drop_unreachable_switch_cases(stmt, ctx);
                     Self::merge_identical_switch_cases(stmt, ctx);
                     Self::try_fold_switch(stmt, ctx);
+                    Self::fold_switch_returns(stmt, ctx);
                     Self::fold_switch_with_default_to_if(stmt, ctx);
                 }
                 Statement::FunctionDeclaration(f) => {
@@ -659,7 +711,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
     }
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        Self::unwrap_iife_with_local(expr, ctx);
+        // Keep the non-inlined IIFE helper off the hot path for non-call expressions.
+        if expr.is_call_expression() {
+            Self::unwrap_iife_with_local(expr, ctx);
+        }
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -774,18 +829,13 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::ConditionalExpression(logical_expr) => {
                     Self::minimize_expression_in_boolean_context(&mut logical_expr.test, ctx);
-                    if let Some(changed) = Self::minimize_conditional_expression(logical_expr, ctx)
-                    {
-                        ctx.replace_expression(expr, changed);
-                    }
+                    Self::minimize_conditional_expression(expr, ctx);
                     Self::try_fold_conditional_expression(expr, ctx);
                 }
                 Expression::AssignmentExpression(e) => {
                     Self::minimize_normal_assignment_to_combined_logical_assignment(e, ctx);
                     Self::minimize_normal_assignment_to_combined_assignment(e, ctx);
-                    if let Some(binary) = Self::minimize_returned_assignment(e, ctx) {
-                        ctx.replace_expression(expr, binary);
-                    } else {
+                    if !Self::minimize_returned_assignment(expr, ctx) {
                         Self::minimize_assignment_to_update_expression(expr, ctx);
                         Self::remove_unused_assignment_expr(expr, ctx);
                     }

@@ -1,0 +1,48 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+.m() {
+} /* mixin */ ;
+.n when (@a) {
+} /* guard */ ;
+@d: {
+  a: b;
+} /* detached */ ;
+@plain // c
+: {
+  a: b;
+} /* plain at-rule */ ;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+.m() {
+} /* mixin */
+.n when (@a) {
+} /* guard */
+@d: {
+  a: b;
+} /* detached */;
+@plain // c
+: {
+  a: b;
+} /* plain at-rule */
+
+-------------------
+{ printWidth: 100 }
+-------------------
+.m() {
+} /* mixin */
+.n when (@a) {
+} /* guard */
+@d: {
+  a: b;
+} /* detached */;
+@plain // c
+: {
+  a: b;
+} /* plain at-rule */
+
+===================== End =====================

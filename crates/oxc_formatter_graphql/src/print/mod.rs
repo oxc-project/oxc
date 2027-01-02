@@ -164,18 +164,14 @@ where
 /// then any comments trailing the last definition.
 pub fn write_document<'a>(document: &'a Document<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     let defs = document.definitions;
-    if defs.is_empty() {
-        // Defensive: oxc-graphql-parser errors on empty/comments-only documents,
-        // so this branch is unreachable on the normal path.
-        let remaining = f.context().comments().take_remaining();
-        write_dangling_comments(remaining, f);
-        return;
-    }
-
     let last_end = write_sequence(f, defs, SeparatorKind::Hard, true, |i, f| {
         definition::write_definition(&defs[i], f);
     });
     if let Some(last_end) = last_end {
         flush_trailing_inside_comments(last_end, u32::MAX, f);
+    } else {
+        // An empty or comments-only document
+        let remaining = f.context().comments().take_remaining();
+        write_dangling_comments(remaining, f);
     }
 }

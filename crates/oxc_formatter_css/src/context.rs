@@ -17,6 +17,8 @@ pub struct CssFormatContext<'a> {
     /// Inside an ICSS rule (`:import(...)` / `:export`): property names keep
     /// their case (Prettier's `insideIcssRuleNode`).
     in_icss_rule: std::cell::Cell<bool>,
+    /// See [`Self::terminator_bound`]
+    terminator_bound: std::cell::Cell<u32>,
     /// What the part is embedded in (embedded entry point only);
     /// css-in-js gates the printer's placeholder handling.
     embedded_in: Option<CssEmbeddedIn>,
@@ -35,6 +37,7 @@ impl<'a> CssFormatContext<'a> {
             comments: Comments::new(comments),
             in_less_detached: std::cell::Cell::new(false),
             in_icss_rule: std::cell::Cell::new(false),
+            terminator_bound: std::cell::Cell::new(0),
             embedded_in,
         }
     }
@@ -58,6 +61,14 @@ impl<'a> CssFormatContext<'a> {
 
     pub fn in_icss_rule(&self) -> &std::cell::Cell<bool> {
         &self.in_icss_rule
+    }
+
+    /// Where the comments that stay before the current statement's `;` end:
+    /// the `;`, or the first `//` before it, which rides past it with the comments after it.
+    /// The end of the statement when the source has no `;`.
+    /// For a declaration in a condition (`@supports (a: b)`), its `)`.
+    pub fn terminator_bound(&self) -> &std::cell::Cell<u32> {
+        &self.terminator_bound
     }
 
     /// Returns the source text with the arena lifetime (vs the trait's borrow-elided `&str`).

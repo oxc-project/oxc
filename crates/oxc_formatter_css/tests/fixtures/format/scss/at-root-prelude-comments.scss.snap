@@ -1,0 +1,111 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// A selector with a comment inside prints as written, the others are formatted.
+.a {
+  @at-root .b /* c */ d, .e>f {
+  }
+  @at-root .b /* c */, .e {
+  }
+  @at-root .b, // c
+    .e {
+  }
+  @at-root .b // c
+    , .e {
+  }
+  @at-root .b // c
+    d, .e {
+  }
+}
+@supports selector(.a, /* b */ // c
+  .d) {
+}
+@supports selector(.a // c
+  .b, .d) {
+}
+@at-root .a // first
+  , // second
+  .b {
+}
+@at-root .a /* c */, {
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// A selector with a comment inside prints as written, the others are formatted.
+.a {
+  @at-root .b /* c */ d, .e > f {
+  }
+  @at-root .b /* c */, .e {
+  }
+  @at-root .b, // c
+  .e {
+  }
+  @at-root .b, // c
+  .e {
+  }
+  @at-root .b // c
+    d,
+  .e {
+  }
+}
+@supports selector(
+  .a, /* b */ // c
+  .d
+) {
+}
+@supports selector(
+  .a // c
+  .b,
+  .d
+) {
+}
+@at-root .a, // first
+// second
+.b {
+}
+@at-root .a /* c */ {
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// A selector with a comment inside prints as written, the others are formatted.
+.a {
+  @at-root .b /* c */ d, .e > f {
+  }
+  @at-root .b /* c */, .e {
+  }
+  @at-root .b, // c
+  .e {
+  }
+  @at-root .b, // c
+  .e {
+  }
+  @at-root .b // c
+    d,
+  .e {
+  }
+}
+@supports selector(
+  .a, /* b */ // c
+  .d
+) {
+}
+@supports selector(
+  .a // c
+  .b,
+  .d
+) {
+}
+@at-root .a, // first
+// second
+.b {
+}
+@at-root .a /* c */ {
+}
+
+===================== End =====================

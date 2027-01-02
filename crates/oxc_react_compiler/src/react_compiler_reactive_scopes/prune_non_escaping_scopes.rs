@@ -9,7 +9,7 @@
 //! Corresponds to `src/ReactiveScopes/PruneNonEscapingScopes.ts`.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 
 use oxc_diagnostics::OxcDiagnostic;
 
@@ -29,14 +29,14 @@ use crate::{
     react_compiler_utils::DenseBitSet,
 };
 
-type LValueList = SmallVec<[LValueMemoization; 2]>;
-type RValueList = SmallVec<[(IdentifierId, EvaluationOrder); 4]>;
+type LValueList = SmallVec<LValueMemoization, 2>;
+type RValueList = SmallVec<(IdentifierId, EvaluationOrder), 4>;
 
 /// Compact insertion-ordered set of `DeclarationId`s stored inline up to 4 items
 /// and spilling to an auxiliary hash set for deduplication past 16 items.
 #[derive(Default)]
 struct SmallDeclSet {
-    items: SmallVec<[DeclarationId; 4]>,
+    items: SmallVec<DeclarationId, 4>,
     seen: Option<Box<FxHashSet<DeclarationId>>>,
 }
 
@@ -87,7 +87,7 @@ pub fn prune_non_escaping_scopes<'a>(
         state.declare(identifier.declaration_id);
     }
     let visitor = CollectDependenciesVisitor::new(env);
-    let mut visitor_state = (state, SmallVec::<[ScopeId; 4]>::new());
+    let mut visitor_state = (state, SmallVec::<ScopeId, 4>::new());
     visit_reactive_function(func, &visitor, &mut visitor_state);
     let (state, _) = visitor_state;
 
@@ -144,7 +144,7 @@ struct IdentifierNode {
     level: MemoizationLevel,
     memoized: bool,
     dependencies: SmallDeclSet,
-    scopes: SmallVec<[ScopeId; 2]>,
+    scopes: SmallVec<ScopeId, 2>,
     seen: bool,
 }
 
@@ -159,7 +159,7 @@ impl IdentifierNode {
 
 /// A scope node describing its dependencies.
 struct ScopeNode {
-    dependencies: SmallVec<[DeclarationId; 4]>,
+    dependencies: SmallVec<DeclarationId, 4>,
     seen: bool,
 }
 
@@ -392,10 +392,10 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                 let mut rvalues = cons_rvalues;
                 rvalues.extend(alt_rvalues);
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
@@ -407,10 +407,10 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                 let mut rvalues = left_rvalues;
                 rvalues.extend(right_rvalues);
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
@@ -427,10 +427,10 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                 }
                 let (_, rvalues) = self.compute_memoization_inputs(id, inner, None, state);
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
@@ -439,10 +439,10 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
             ReactiveValue::OptionalExpression { value: inner, .. } => {
                 let (_, rvalues) = self.compute_memoization_inputs(id, inner, None, state);
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
@@ -491,7 +491,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                     MemoizationLevel::Unmemoized
                 };
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization { place_identifier: lv, level }]
+                    SmallVec::from([LValueMemoization { place_identifier: lv, level }])
                 } else {
                     SmallVec::new()
                 };
@@ -505,7 +505,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                 };
                 let rvalues: RValueList = children.iter().map(|c| (c.identifier, id)).collect();
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization { place_identifier: lv, level }]
+                    SmallVec::from([LValueMemoization { place_identifier: lv, level }])
                 } else {
                     SmallVec::new()
                 };
@@ -513,10 +513,10 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
             }
             InstructionValue::TSEnumDeclaration { .. } => {
                 let lvalues = lvalue.map_or_else(SmallVec::new, |place_identifier| {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier,
-                        level: MemoizationLevel::Never
-                    }]
+                        level: MemoizationLevel::Never,
+                    }])
                 });
                 (lvalues, SmallVec::new())
             }
@@ -538,7 +538,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                     let operands = each_instruction_value_operand(value, env);
                     let rvalues: RValueList = operands.iter().map(|p| (p.identifier, id)).collect();
                     let lvalues = if let Some(lv) = lvalue {
-                        smallvec![LValueMemoization { place_identifier: lv, level }]
+                        SmallVec::from([LValueMemoization { place_identifier: lv, level }])
                     } else {
                         SmallVec::new()
                     };
@@ -546,7 +546,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                 } else {
                     let level = MemoizationLevel::Never;
                     let lvalues = if let Some(lv) = lvalue {
-                        smallvec![LValueMemoization { place_identifier: lv, level }]
+                        SmallVec::from([LValueMemoization { place_identifier: lv, level }])
                     } else {
                         SmallVec::new()
                     };
@@ -556,64 +556,64 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
             InstructionValue::Await { value: inner, .. }
             | InstructionValue::TypeCastExpression { value: inner, .. } => {
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(inner.identifier, id)])
+                (lvalues, SmallVec::from([(inner.identifier, id)]))
             }
             InstructionValue::IteratorNext { iterator, collection, .. } => {
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(iterator.identifier, id), (collection.identifier, id)])
+                (lvalues, SmallVec::from([(iterator.identifier, id), (collection.identifier, id)]))
             }
             InstructionValue::GetIterator { collection, .. } => {
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(collection.identifier, id)])
+                (lvalues, SmallVec::from([(collection.identifier, id)]))
             }
             InstructionValue::LoadLocal { place, .. } => {
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(place.identifier, id)])
+                (lvalues, SmallVec::from([(place.identifier, id)]))
             }
             InstructionValue::LoadContext { place, .. } => {
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(place.identifier, id)])
+                (lvalues, SmallVec::from([(place.identifier, id)]))
             }
             InstructionValue::DeclareContext { lvalue: decl_lvalue, .. } => {
-                let mut lvalues: LValueList = smallvec![LValueMemoization {
+                let mut lvalues: LValueList = SmallVec::from([LValueMemoization {
                     place_identifier: decl_lvalue.place.identifier,
                     level: MemoizationLevel::Memoized,
-                }];
+                }]);
                 if let Some(lv) = lvalue {
                     lvalues.push(LValueMemoization {
                         place_identifier: lv,
@@ -623,10 +623,10 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                 (lvalues, SmallVec::new())
             }
             InstructionValue::DeclareLocal { lvalue: decl_lvalue, .. } => {
-                let mut lvalues: LValueList = smallvec![LValueMemoization {
+                let mut lvalues: LValueList = SmallVec::from([LValueMemoization {
                     place_identifier: decl_lvalue.place.identifier,
                     level: MemoizationLevel::Unmemoized,
-                }];
+                }]);
                 if let Some(lv) = lvalue {
                     lvalues.push(LValueMemoization {
                         place_identifier: lv,
@@ -647,54 +647,54 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
             | InstructionValue::PostfixUpdateContext {
                 lvalue: upd_lvalue, value: upd_value, ..
             } => {
-                let mut lvalues: LValueList = smallvec![LValueMemoization {
+                let mut lvalues: LValueList = SmallVec::from([LValueMemoization {
                     place_identifier: upd_lvalue.identifier,
                     level: MemoizationLevel::Conditional,
-                }];
+                }]);
                 if let Some(lv) = lvalue {
                     lvalues.push(LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
                     });
                 }
-                (lvalues, smallvec![(upd_value.identifier, id)])
+                (lvalues, SmallVec::from([(upd_value.identifier, id)]))
             }
             InstructionValue::StoreLocal { lvalue: store_lvalue, value: store_value, .. } => {
-                let mut lvalues: LValueList = smallvec![LValueMemoization {
+                let mut lvalues: LValueList = SmallVec::from([LValueMemoization {
                     place_identifier: store_lvalue.place.identifier,
                     level: MemoizationLevel::Conditional,
-                }];
+                }]);
                 if let Some(lv) = lvalue {
                     lvalues.push(LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
                     });
                 }
-                (lvalues, smallvec![(store_value.identifier, id)])
+                (lvalues, SmallVec::from([(store_value.identifier, id)]))
             }
             InstructionValue::StoreContext { lvalue: store_lvalue, value: store_value, .. } => {
-                let mut lvalues: LValueList = smallvec![LValueMemoization {
+                let mut lvalues: LValueList = SmallVec::from([LValueMemoization {
                     place_identifier: store_lvalue.place.identifier,
                     level: MemoizationLevel::Memoized,
-                }];
+                }]);
                 if let Some(lv) = lvalue {
                     lvalues.push(LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
                     });
                 }
-                (lvalues, smallvec![(store_value.identifier, id)])
+                (lvalues, SmallVec::from([(store_value.identifier, id)]))
             }
             InstructionValue::StoreGlobal { value: store_value, .. } => {
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization {
+                    SmallVec::from([LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Unmemoized,
-                    }]
+                    }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(store_value.identifier, id)])
+                (lvalues, SmallVec::from([(store_value.identifier, id)]))
             }
             InstructionValue::Destructure { lvalue: dest_lvalue, value: dest_value, .. } => {
                 let mut lvalues: LValueList = SmallVec::new();
@@ -705,30 +705,30 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
                     });
                 }
                 compute_pattern_lvalues(&dest_lvalue.pattern, &mut lvalues);
-                (lvalues, smallvec![(dest_value.identifier, id)])
+                (lvalues, SmallVec::from([(dest_value.identifier, id)]))
             }
             InstructionValue::ComputedLoad { object, .. }
             | InstructionValue::PropertyLoad { object, .. } => {
                 let level = MemoizationLevel::Conditional;
                 let lvalues = if let Some(lv) = lvalue {
-                    smallvec![LValueMemoization { place_identifier: lv, level }]
+                    SmallVec::from([LValueMemoization { place_identifier: lv, level }])
                 } else {
                     SmallVec::new()
                 };
-                (lvalues, smallvec![(object.identifier, id)])
+                (lvalues, SmallVec::from([(object.identifier, id)]))
             }
             InstructionValue::ComputedStore { object, value: store_value, .. } => {
-                let mut lvalues: LValueList = smallvec![LValueMemoization {
+                let mut lvalues: LValueList = SmallVec::from([LValueMemoization {
                     place_identifier: object.identifier,
                     level: MemoizationLevel::Conditional,
-                }];
+                }]);
                 if let Some(lv) = lvalue {
                     lvalues.push(LValueMemoization {
                         place_identifier: lv,
                         level: MemoizationLevel::Conditional,
                     });
                 }
-                (lvalues, smallvec![(store_value.identifier, id)])
+                (lvalues, SmallVec::from([(store_value.identifier, id)]))
             }
             InstructionValue::TaggedTemplateExpression { tag, .. } => {
                 let no_alias = env.has_no_alias_signature(tag.identifier);
@@ -862,7 +862,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
             self.compute_memoization_inputs(id, value, lvalue, state);
 
         // Associate all the rvalues with the instruction's scope if it has one
-        let rvalue_data: SmallVec<[(IdentifierId, DeclarationId); 4]> = aliasing_rvalues
+        let rvalue_data: SmallVec<(IdentifierId, DeclarationId), 4> = aliasing_rvalues
             .iter()
             .map(|(identifier_id, _)| {
                 let decl_id = env.identifiers[*identifier_id].declaration_id;
@@ -949,7 +949,7 @@ impl<'a, 'e> CollectDependenciesVisitor<'a, 'e> {
 // =============================================================================
 
 impl<'a, 'e> ReactiveFunctionVisitor<'a> for CollectDependenciesVisitor<'a, 'e> {
-    type State = (CollectState, SmallVec<[ScopeId; 4]>);
+    type State = (CollectState, SmallVec<ScopeId, 4>);
 
     fn env(&self) -> &Environment<'a> {
         self.env

@@ -1,6 +1,6 @@
-commit: 3b0ad9e9
+commit: 47844bcd
 
-Passed: 794/1282
+Passed: 803/1283
 
 # All Passed:
 * babel-plugin-transform-optional-catch-binding
@@ -202,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (215/284)
+# babel-plugin-transform-class-properties (218/284)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -249,9 +249,6 @@ x Output mismatch
 x Output mismatch
 
 * private/class-shadow-builtins/input.mjs
-x Output mismatch
-
-* private/instance-new-target/input.js
 x Output mismatch
 
 * private/optional-chain-cast-to-boolean/input.js
@@ -359,9 +356,6 @@ x Output mismatch
 * public/delete-super-property/input.js
 x Output mismatch
 
-* public/instance-new-target/input.js
-x Output mismatch
-
 * public/static-strict-mode/input.js
 x Output mismatch
 
@@ -405,9 +399,6 @@ x Output mismatch
 x Output mismatch
 
 * source-maps/private-set/input.js
-x Output mismatch
-
-* transparent-expr-wrappers/ts-assignment-targets/input.ts
 x Output mismatch
 
 
@@ -1409,7 +1400,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (139/180)
+# babel-plugin-transform-typescript (145/180)
 * class/accessor-abstract-after-accessor-wrong-order/input.ts
 x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
 If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
@@ -1542,47 +1533,14 @@ x Output mismatch
    `----
 
 
-* enum/enum-merging-inner-references/input.ts
-Unresolved references mismatch:
-after transform: ["Cat", "Dog"]
-rebuilt        : []
-
-* enum/enum-merging-inner-references-shadow/input.ts
-Symbol reference IDs mismatch for "Cat":
-after transform: SymbolId(0): [ReferenceId(0)]
-rebuilt        : SymbolId(0): []
-Symbol reference IDs mismatch for "Dog":
-after transform: SymbolId(1): [ReferenceId(1)]
-rebuilt        : SymbolId(1): []
-
 * enum/merging-block-scoping/input.ts
 x Output mismatch
 
 * enum/mix-references/input.ts
 x Output mismatch
 
-* enum/negative-auto-increment/input.ts
-Symbol reference IDs mismatch for "G":
-after transform: SymbolId(3): [ReferenceId(0), ReferenceId(15)]
-rebuilt        : SymbolId(2): [ReferenceId(13)]
-Symbol reference IDs mismatch for "H":
-after transform: SymbolId(7): [ReferenceId(1), ReferenceId(23)]
-rebuilt        : SymbolId(4): [ReferenceId(21)]
-
 * enum/nested-same-name/input.ts
 x Output mismatch
-
-* enum/non-constant-member-reference/input.ts
-Missing ReferenceId: "Foo"
-Missing ReferenceId: "Foo"
-Symbol reference IDs mismatch for "Foo":
-after transform: SymbolId(7): [ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(11), ReferenceId(12)]
-rebuilt        : SymbolId(2): [ReferenceId(0), ReferenceId(1), ReferenceId(3), ReferenceId(4), ReferenceId(5), ReferenceId(6), ReferenceId(7), ReferenceId(8), ReferenceId(9), ReferenceId(10), ReferenceId(12)]
-
-* enum/outer-references/input.ts
-Symbol reference IDs mismatch for "socketType":
-after transform: SymbolId(0): [ReferenceId(0), ReferenceId(1), ReferenceId(2), ReferenceId(10)]
-rebuilt        : SymbolId(0): [ReferenceId(7)]
 
 * enum/reverse-mappings-syntactically-determinable/input.ts
 x Output mismatch
@@ -1676,11 +1634,6 @@ x Output mismatch
 
 * optimize-const-enums/merged-exported-reference/input.ts
 x Output mismatch
-
-* optimize-const-enums/merged-reference/input.ts
-Unresolved references mismatch:
-after transform: ["x"]
-rebuilt        : []
 
 * optimize-const-enums/namespace/input.ts
 x Output mismatch
@@ -1791,32 +1744,35 @@ x Expected transform error, but transformation succeeded: transform-react-jsx: S
 
 
 
-# babel-plugin-transform-react-jsx-development (0/9)
-* cross-platform/auto-import-dev/input.js
+# babel-plugin-transform-react-jsx-development (0/10)
+* development/auto-import-dev/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/classic-runtime/input.js
+* development/classic-runtime/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/fragments/input.js
+* development/fragments/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/handle-fragments-with-key/input.js
+* development/handle-fragments-with-key/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/handle-nonstatic-children/input.js
+* development/handle-nonstatic-children/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/handle-static-children/input.js
+* development/handle-static-children/input.js
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/no-source-self/input.js
+* development/no-source-self/input.js
 x Output mismatch
 
-* cross-platform/within-derived-classes-constructor/input.js
+* development/self-inside-arrow/input.mjs
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
-* cross-platform/within-ts-module-block/input.ts
+* development/within-derived-classes-constructor/input.js
+transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
+
+* development/within-ts-module-block/input.ts
 transform-react-jsx-development: unknown field `sourceSelf`, expected one of `runtime`, `development`, `throwIfNamespace`, `pure`, `importSource`, `pragma`, `pragmaFrag`, `useBuiltIns`, `useSpread`, `refresh`
 
 

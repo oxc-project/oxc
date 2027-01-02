@@ -6,14 +6,14 @@ import { c as _c } from "react/compiler-runtime";
 // @enablePropagateDepsInHIR
 import { identity } from "shared-runtime";
 /**
-* Very contrived text fixture showing that it's technically incorrect to merge
-* a conditional dependency (e.g. dep.path in `cond ? dep.path : ...`) and an
-* unconditionally evaluated optional chain (`dep?.path`).
-*
-*
-* when screen is non-null, useFoo returns { title: null } or "(not null)"
-* when screen is null, useFoo throws
-*/
+ * Very contrived text fixture showing that it's technically incorrect to merge
+ * a conditional dependency (e.g. dep.path in `cond ? dep.path : ...`) and an
+ * unconditionally evaluated optional chain (`dep?.path`).
+ *
+ *
+ * when screen is non-null, useFoo returns { title: null } or "(not null)"
+ * when screen is null, useFoo throws
+ */
 function useFoo(t0) {
 	const $ = _c(2);
 	const { screen } = t0;

@@ -4,6 +4,28 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- a91f78b codegen: Keep object properties valid around commented shorthand values (#32459) (Cameron)
+- cf12116 codegen: Separate JSX from less-than operators when minifying (#32456) (Cameron)
+- 4cc4fef codegen: Parenthesize TypeScript casts before less-than comparisons (#32292) (Cameron)
+- 438ff17 codegen: Avoid double parentheses around commented `yield` sequences (#32057) (Cameron)
+
+### ⚡ Performance
+
+- 2c0ddc2 codegen: Print identifier and literal arguments directly in JavaScript (#32220) (Cameron)
+- ff6909f codegen: Specialize common operands in JavaScript call and member chains (#32219) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 🚀 Features

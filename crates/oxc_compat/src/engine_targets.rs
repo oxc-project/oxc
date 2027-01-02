@@ -281,7 +281,7 @@ fn test_standard_decorators_follow_target() {
     // Concrete targets lower until the table records support.
     for target in [
         "es2015",
-        "es2026",
+        "es2027",
         "safari16",
         "chrome999",
         "es2022,node16",
@@ -396,19 +396,19 @@ fn test_supports_es_feature() {
 fn test_has_feature_checks_all_configured_engines() {
     use crate::ESFeature::{
         ES5MemberExpressionLiterals, ES5PropertyLiterals, ES5ReservedWords, ES2020OptionalChaining,
-        ES2026ExplicitResourceManagement,
+        ES2027ExplicitResourceManagement,
     };
 
     // Browser targets include an implicit `esnext`, which must not mask an unsupported browser.
     assert!(
         EngineTargets::from_target("edge120")
             .unwrap()
-            .has_feature(ES2026ExplicitResourceManagement)
+            .has_feature(ES2027ExplicitResourceManagement)
     );
     assert!(
         !EngineTargets::from_target("edge134")
             .unwrap()
-            .has_feature(ES2026ExplicitResourceManagement)
+            .has_feature(ES2027ExplicitResourceManagement)
     );
     assert!(EngineTargets::from_target("ie8").unwrap().has_feature(ES5PropertyLiterals));
     assert!(!EngineTargets::from_target("ie9").unwrap().has_feature(ES5PropertyLiterals));

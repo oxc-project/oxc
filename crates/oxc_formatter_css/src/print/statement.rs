@@ -21,6 +21,7 @@ use crate::{
         write_trailing_same_line_comments,
     },
     format::to_span,
+    options::CssVariant,
     print::{
         CssFormatter, at_rule, block_comment_end, format_with, has_comments_between, is_glued,
         less, postcss_simple_vars, scss, selector,
@@ -29,49 +30,86 @@ use crate::{
     },
 };
 
-/// End offset of a statement, extended over a trailing semicolon
-/// (oxc-css-parser's spans exclude it; postcss's `locEnd` includes it,
-/// and blank-line detection counts from after the `;`).
-pub(super) fn stmt_end(stmt: &Statement<'_>, f: &CssFormatter<'_, '_>) -> u32 {
-    end_with_semicolon(stmt.span().end, f)
+/// End of an at-rule's params region: the block start, or (without a block) its `terminator_bound`.
+pub(super) fn params_region_end<'a>(
+    block: Option<&SimpleBlock<'a>>,
+    f: &CssFormatter<'_, 'a>,
+) -> u32 {
+    block.map_or_else(|| f.context().terminator_bound().get(), |block| block.span.start)
 }
 
-/// Extends `end` over any whitespace, comments and a final `;` in the source.
+/// The `;` of a statement in the source.
+struct Terminator {
+    /// See [`crate::context::CssFormatContext::terminator_bound`]
+    bound: u32,
+    /// After the `;`
+    end: u32,
+}
+
+/// Whether a statement ends with a `;` of its own.
+/// A `;` after any other one is stray: the comments before it are not the statement's.
+/// Asked before the statement is printed: it reads the pending comments.
+fn has_terminator<'a>(stmt: &Statement<'a>, f: &CssFormatter<'_, 'a>) -> bool {
+    match stmt {
+        Statement::QualifiedRule(_)
+        | Statement::UnknownQualifiedRule(_)
+        | Statement::KeyframeBlock(_)
+        | Statement::LessConditionalQualifiedRule(_)
+        | Statement::LessMixinDefinition(_)
+        | Statement::SassIfAtRule(_) => false,
+        Statement::AtRule(at_rule) => at_rule.block.is_none(),
+        Statement::UnknownSassAtRule(at_rule) => at_rule.block.is_none(),
+        // Not after a nested declaration block (`background: { ... }`),
+        // except a custom-property rule block (`--p: { ... };`).
+        // The `--*` exception is a known divergence (Prettier leaves the block `;`-less).
+        Statement::Declaration(decl) => {
+            !matches!(decl.value.last(), Some(ComponentValue::SassNestingDeclaration(_)))
+                || decl.name.is_custom_property()
+        }
+        Statement::LessVariableDeclaration(decl) => less::plain_at_rule_ruleset(decl, f).is_none(),
+        Statement::LessExtendRule(_)
+        | Statement::LessFunctionCall(_)
+        | Statement::LessMixinCall(_)
+        | Statement::LessVariableCall(_)
+        | Statement::Placeholder(_)
+        | Statement::PostcssSimpleVarDeclaration(_)
+        | Statement::SassVariableDeclaration(_) => true,
+    }
+}
+
+/// Finds the `;` after `content_end`, over whitespace and, with `across_comments`, comments.
 ///
 /// NOTE: `oxc-css-parser` records no `;` span, so this scans the source.
 /// Recording it in the parser would retire the scan (the comments are in the comment store too).
-/// End of an at-rule's params region: the block start, or (without a block) the span end,
-/// extended over a trailing `;` and shrunk back so the `;` itself stays outside the region.
-pub(super) fn params_region_end<'a>(
-    block: Option<&SimpleBlock<'a>>,
-    span_end: u32,
-    f: &CssFormatter<'_, 'a>,
-) -> u32 {
-    block.map_or_else(
-        || {
-            let with_semi = end_with_semicolon(span_end, f);
-            if with_semi > span_end { with_semi - 1 } else { span_end }
-        },
-        |block| block.span.start,
-    )
-}
-
-pub(super) fn end_with_semicolon(end: u32, f: &CssFormatter<'_, '_>) -> u32 {
+fn find_terminator(
+    content_end: u32,
+    across_comments: bool,
+    f: &CssFormatter<'_, '_>,
+) -> Option<Terminator> {
     let source = f.context().source_text();
     let bytes = source.as_bytes();
-    let mut i = end as usize;
+    // CSS has no `//` comment: there it starts the next statement (`//color: red;`)
+    let across_line_comments = across_comments && f.options().variant != CssVariant::Css;
+    let mut line_comment_start = None;
+    let mut i = content_end as usize;
     loop {
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
+        match bytes.get(i)? {
+            b if b.is_ascii_whitespace() => i += 1,
+            b'/' if across_comments && bytes.get(i + 1) == Some(&b'*') => {
+                i = block_comment_end(&source, i);
+            }
+            b'/' if across_line_comments && bytes.get(i + 1) == Some(&b'/') => {
+                line_comment_start.get_or_insert(i);
+                i += source[i..].find('\n')?;
+            }
+            b';' => break,
+            _ => return None,
         }
-        // Skip a block comment between the statement and its `;`
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-            i = block_comment_end(&source, i);
-            continue;
-        }
-        break;
     }
-    if i < bytes.len() && bytes[i] == b';' { u32::try_from(i + 1).unwrap_or(end) } else { end }
+    Some(Terminator {
+        bound: u32::try_from(line_comment_start.unwrap_or(i)).ok()?,
+        end: u32::try_from(i + 1).ok()?,
+    })
 }
 
 /// Emits `statements` separated by hard lines, preserving at most one blank line
@@ -80,6 +118,7 @@ pub(super) fn end_with_semicolon(end: u32, f: &CssFormatter<'_, '_>) -> u32 {
 /// (a block's closing `}`), so inline rules don't steal comments that belong
 /// to the parent. Pass `u32::MAX` at the stylesheet root.
 /// `style_attribute`: the statements are an HTML `style` attribute's own, sharing a line when they fit.
+/// Returns where the gap after the last statement starts (0 without statements).
 ///
 /// Mirrors Prettier's `printSequence`.
 pub(super) fn write_statement_sequence_bounded<'a>(
@@ -87,8 +126,10 @@ pub(super) fn write_statement_sequence_bounded<'a>(
     upper: u32,
     style_attribute: bool,
     f: &mut CssFormatter<'_, 'a>,
-) {
+) -> u32 {
     let source = f.context().source_text();
+    let mut prev_end = 0;
+    let outer_terminator_bound = f.context().terminator_bound().get();
     // postcss "swallow": a `;`-less placeholder statement absorbs the following
     // statements as a verbatim prelude until a source `;` ends it,
     // so prettier does NOT add a `;` to a declaration that lands in that run
@@ -98,7 +139,6 @@ pub(super) fn write_statement_sequence_bounded<'a>(
     for (i, stmt) in statements.iter().enumerate() {
         let start = stmt.span().start;
         if i > 0 {
-            let prev_end = stmt_end(&statements[i - 1], f);
             // Trailing comment on the same line as the previous statement
             // (but not one that sits after the NEXT statement on that line).
             write_trailing_same_line_comments(prev_end, upper.min(start), f);
@@ -126,18 +166,30 @@ pub(super) fn write_statement_sequence_bounded<'a>(
             let gap = classify_gap(source.bytes_range(last.span.end, start));
             write_statement_separator(gap, style_attribute, f);
         }
-        let end = stmt_end(stmt, f);
-        // `stmt_end` already consumes a trailing `;`,
-        // so a source `;` is present exactly when it advanced past the raw statement span.
-        let has_source_semicolon = end > stmt.span().end;
+        let span_end = stmt.span().end;
+        let has_terminator = has_terminator(stmt, f);
+        let terminator = find_terminator(span_end, has_terminator, f);
+        f.context()
+            .terminator_bound()
+            .set(terminator.as_ref().map_or(span_end, |terminator| terminator.bound));
+        let has_source_semicolon = terminator.is_some();
+        let prints_semicolon = match stmt {
+            // css-in-js: the source decides, as Prettier does
+            // (`${foo};` vs `${foo}`, `${foo}: ${bar};` vs `${foo}: ${bar}`, a declaration in a swallowed run)
+            Statement::Placeholder(_) => has_source_semicolon,
+            Statement::Declaration(decl) if swallowed || decl.name.has_placeholder() => {
+                has_source_semicolon
+            }
+            _ => has_terminator,
+        };
+        // Blank-line detection counts from after the `;`.
+        // Printed as written, a suppressed statement keeps a `//` before its `;` in place;
+        // otherwise the trailing-comment pass prints it.
+        let end = terminator
+            .filter(|terminator| is_suppressed || terminator.bound + 1 == terminator.end)
+            .map_or(span_end, |terminator| terminator.end);
         if is_suppressed {
             write!(f, text(source.slice_range(start, end)));
-        } else if swallowed && let Statement::Declaration(decl) = stmt {
-            // Inside a swallowed run: keep the source `;` instead of forcing one
-            write_declaration(decl, f);
-            if has_source_semicolon {
-                write!(f, ";");
-            }
         } else if style_attribute
             && i + 1 == statements.len()
             && let Statement::Declaration(decl) = stmt
@@ -146,7 +198,7 @@ pub(super) fn write_statement_sequence_bounded<'a>(
             write_declaration(decl, f);
             write!(f, if_group_breaks(&token(";")));
         } else {
-            write_statement(stmt, f);
+            write_statement(stmt, prints_semicolon, f);
         }
         // A `;`-less placeholder opens a swallowed run; any source `;` closes it
         swallowed = if has_source_semicolon {
@@ -162,32 +214,24 @@ pub(super) fn write_statement_sequence_bounded<'a>(
             "unclaimed comment dropped: {:?}",
             unclaimed.iter().map(|c| source.text_for(&c.span)).collect::<Vec<_>>()
         );
+        // The statement may have printed comments past `end`, up to its `terminator_bound`
+        prev_end = f.context().comments().last_consumed().map_or(end, |c| end.max(c.span.end));
     }
-    if let Some(last) = statements.last() {
-        write_trailing_same_line_comments(stmt_end(last, f), upper, f);
+    f.context().terminator_bound().set(outer_terminator_bound);
+    if !statements.is_empty() {
+        write_trailing_same_line_comments(prev_end, upper, f);
     }
+    prev_end
 }
 
 /// Dispatch a single statement.
-pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_, 'a>) {
+fn write_statement<'a>(stmt: &Statement<'a>, prints_semicolon: bool, f: &mut CssFormatter<'_, 'a>) {
     match stmt {
         Statement::QualifiedRule(rule) => write_qualified_rule(rule, f),
         Statement::UnknownQualifiedRule(rule) => write_unknown_qualified_rule(rule, f),
         Statement::Declaration(decl) => {
             write_declaration(decl, f);
-            if decl.name.has_placeholder() {
-                // A css-in-js `${foo}: ${bar}` declaration keeps the source `;`
-                // (Prettier preserves it: `${foo}: ${bar};` vs `${foo}: ${bar}`).
-                let end = decl.span().end;
-                if end_with_semicolon(end, f) > end {
-                    write!(f, ";");
-                }
-            } else if !matches!(decl.value.last(), Some(ComponentValue::SassNestingDeclaration(_)))
-                || decl.name.is_custom_property()
-            {
-                // No `;` after a nested declaration block (`background: { ... }`),
-                // except a custom-property rule block (`--p: { ... };`).
-                // The `--*` exception is a known divergence (Prettier leaves the block `;`-less).
+            if prints_semicolon {
                 write!(f, ";");
             }
         }
@@ -197,16 +241,14 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         // (the statement loop and the host's template own that).
         Statement::Placeholder(placeholder) => {
             super::write_placeholder(placeholder, f);
-            // Preserve a trailing `;` from the source
-            // (Prettier keeps `${foo};` as `${foo};` and `${foo}` as `${foo}`):
-            // the `;` is consumed by the statement separator, so recover it from the source gap.
-            let end = placeholder.span.end;
-            if end_with_semicolon(end, f) > end {
+            if prints_semicolon {
+                write_terminator_tail_comments(f);
                 write!(f, ";");
             }
         }
         Statement::LessVariableDeclaration(decl) => {
-            if less::write_less_variable_declaration(decl, f) {
+            less::write_less_variable_declaration(decl, f);
+            if prints_semicolon {
                 write!(f, ";");
             }
         }
@@ -232,7 +274,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             // Prettier prints unknown at-rule params verbatim.
             let name_span = to_span(unknown.name.span());
             at_rule::write_at_rule_name(name_span, f);
-            let region_end = params_region_end(unknown.block.as_ref(), unknown.span.end, f);
+            let region_end = params_region_end(unknown.block.as_ref(), f);
             let prelude_start =
                 unknown.prelude.as_ref().map_or(region_end, |prelude| prelude.span().start);
             at_rule::write_verbatim_at_rule_tail(
@@ -264,6 +306,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         }
         Statement::LessExtendRule(rule) => {
             less::write_less_extend_rule(rule, f);
+            write_terminator_tail_comments(f);
             write!(f, ";");
         }
         // Not yet ported: emit the original source verbatim.
@@ -274,6 +317,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             let source = f.context().source_text();
             write!(f, text(source.text_for(&span)));
             f.context().comments().take_before(span.end);
+            write_terminator_tail_comments(f);
             write!(f, ";");
         }
     }
@@ -338,16 +382,6 @@ pub(super) fn write_verbatim_prelude_rule<'a>(
 /// Mirrors Prettier's `css-decl`.
 /// Writes no `;`: the caller does.
 pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter<'_, 'a>) {
-    write_declaration_until(decl, None, f);
-}
-
-/// [`write_declaration`] whose trailing comments wrap up to `tail_end` instead of its `;`
-/// (a `@supports` declaration's `)`).
-pub(super) fn write_declaration_until<'a>(
-    decl: &Declaration<'a>,
-    tail_end: Option<u32>,
-    f: &mut CssFormatter<'_, 'a>,
-) {
     let source = f.context().source_text();
     let name_span = to_span(decl.name.span());
     let prop = source.text_for(&name_span);
@@ -371,6 +405,11 @@ pub(super) fn write_declaration_until<'a>(
     } else {
         write_maybe_lowercase(prop, f);
     }
+    // Tailwind's `--color-*`, the counterpart of `name_prefix`
+    if decl.name_suffix {
+        write!(f, "*");
+    }
+    let name_end = name_span.end + u32::from(decl.name_suffix);
     // An interpolated name (`#{/* c */ $p}`) prints its comments as written
     value::claim_comments_in(name_span, f);
     // Prettier prints the WHOLE `raws.between`
@@ -378,7 +417,7 @@ pub(super) fn write_declaration_until<'a>(
     // with a space before a leading `//` comment and a space before the value.
     let colon_end = decl.colon_span.end;
     let between_upper = if decl.value.is_empty() { colon_end } else { decl.value[0].span().start };
-    let between = source.slice_range(name_span.end, between_upper);
+    let between = source.slice_range(name_end, between_upper);
     let trimmed_between = between.trim_ascii();
     // `lastLineHasInlineComment`: the value drops to the next line,
     // one indent under the prop (`indent([hardline, dedent(value)])`).
@@ -391,7 +430,7 @@ pub(super) fn write_declaration_until<'a>(
             || f.context()
                 .comments()
                 .iter_before(between_upper)
-                .any(|c| c.inline && c.span.start >= name_span.end));
+                .any(|c| c.inline && c.span.start >= name_end));
     // The value starts the next line after a `//`, and after a block comment ending its source line
     // (`BlockCommentAfter::Space`)
     let between_breaks = trimmed_between != ":"
@@ -407,7 +446,7 @@ pub(super) fn write_declaration_until<'a>(
     // Comments around the marker keep the verbatim path.
     let merge_marker =
         decl.less_property_merge.as_ref().map(|merge| to_span(merge.span)).filter(|span| {
-            source.slice_range(name_span.end, span.start).trim_ascii().is_empty()
+            source.slice_range(name_end, span.start).trim_ascii().is_empty()
                 && source.slice_range(span.end, between_upper).trim_ascii() == ":"
         });
     if let Some(span) = merge_marker {
@@ -550,11 +589,7 @@ pub(super) fn write_declaration_until<'a>(
 
             // The `;` position bounds wrapped trailing comments.
             // Only when such comments exist (keeps simple declarations on the single-component fast path).
-            let decl_end_pre = decl.span().end;
-            let bound = tail_end.unwrap_or_else(|| {
-                let semi = end_with_semicolon(decl_end_pre, f);
-                if semi > decl_end_pre { semi - 1 } else { decl_end_pre }
-            });
+            let bound = f.context().terminator_bound().get();
             // A single interpolated component is exempt,
             // its fill-chunk fit ignores the line tail (see `is_single_sass_interpolation`).
             let has_tail = decl.important.is_none()
@@ -569,6 +604,9 @@ pub(super) fn write_declaration_until<'a>(
                     write!(f, space());
                 }
                 write_block(&nesting.block, f);
+                if is_custom_property {
+                    write_terminator_tail_comments(f);
+                }
                 return;
             }
             if between_breaks {
@@ -594,16 +632,14 @@ pub(super) fn write_declaration_until<'a>(
             value::write_trailing_important(important, f);
         }
     }
-    write_terminator_tail_comments(decl.span().end, f);
+    write_terminator_tail_comments(f);
 }
 
 /// Comments between a declaration's content and its `;` (`value /* c */;`), kept in place.
 /// The `;` position bounds the flush, so a comment after `;` stays for the trailing-comment pass;
 /// the trivia up to the `;` is the formatter's, so a source gap before it (`/* c */ ;`) is not kept.
-pub(super) fn write_terminator_tail_comments(content_end: u32, f: &mut CssFormatter<'_, '_>) {
-    let end = end_with_semicolon(content_end, f);
-    let bound = if end > content_end { end - 1 } else { content_end };
-    value::flush_trailing_value_comments(bound, f);
+pub(super) fn write_terminator_tail_comments(f: &mut CssFormatter<'_, '_>) {
+    value::flush_trailing_value_comments(f.context().terminator_bound().get(), f);
 }
 
 /// Prints a `--prop: { a: b; c: d }` rule-block value by re-flowing the raw text:
@@ -751,8 +787,7 @@ pub(super) fn write_block<'a>(block: &SimpleBlock<'a>, f: &mut CssFormatter<'_, 
         }
     } else {
         let body = format_with(|f: &mut CssFormatter<'_, 'a>| {
-            write_statement_sequence_bounded(block.statements, r_curly, false, f);
-            let last_end = block.statements.last().map_or(block_span.start, |s| stmt_end(s, f));
+            let last_end = write_statement_sequence_bounded(block.statements, r_curly, false, f);
             flush_trailing_inside_comments(last_end, r_curly, f);
         });
         write!(f, block_indent(&body));

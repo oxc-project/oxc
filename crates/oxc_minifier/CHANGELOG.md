@@ -4,6 +4,68 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+No significant changes.
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🚀 Features
+
+- 5617712 minifier: Share repeated local reads across outer binding writes (#32430) (Cameron)
+- 5a2c5c2 minifier: Substitute stable IIFE arguments in direct typeof checks (#32422) (Cameron)
+- 236c386 minifier: Shorten void arrow expressions to block bodies (#32311) (Cameron)
+- 3c44748 minifier: Inline small functions when the estimated output shrinks (#32067) (Cameron)
+- cf3092d minifier: Lift sequence expressions out of returned arrays (#32190) (Cameron)
+- 22c18b4 minifier: Remove write-only assignments to strict mode parameters (#32189) (Cameron)
+- ad65506 ecmascript: Treat known global reads through `globalThis` as pure (#31976) (Dunqing)
+- 5a9dfc6 minifier: Inline returned IIFEs and handle missing or extra arguments (#32024) (Cameron)
+- 19308fe minifier: Inline stable aliases in CommonJS and non-strict functions (#31750) (Cameron)
+- 4ff2e35 minifier: Drop `if` kept only for hoisted `var`s in dead branches (#31943) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- edb9fc9 codegen: Stabilize switch case comment indentation after DCE (#32448) (Cameron)
+- aed241c minifier: Preserve sloppy arrow scopes around direct eval (#32439) (Cameron)
+- e72a83a minifier: Require a mutable incrementing index for arguments copy loops (#32409) (Cameron)
+- 51303dc minifier: Retain property writes observed through complex receivers (#32346) (Cameron)
+- a110cb3 codegen: Keep trailing statement comments inline (#32320) (Cameron)
+- f0e6688 minifier: Preserve nested optional chain boundaries in null checks (#32288) (Cameron)
+- cad1b08 minifier: Preserve direct eval calls when folding null checks (#32290) (Cameron)
+- 525da0b semantic: Prevent member write flags from leaking into sequence prefixes and unary operands (#32289) (Cameron)
+- 3f77fc3 ecmascript: Preserve `TypedArray.of` calls that throw during element conversion (#32270) (Cameron)
+- 13d6e06 minifier: Preserve early reads through mapped CommonJS arguments (#32192) (Cameron)
+- d0f54eb minifier: Preserve getter order in array `concat` chains (#32012) (Cameron)
+- 0534001 codegen: Keep trailing comments inside wrapped binary expressions (#31999) (Cameron)
+- 874ba07 minifier: Preserve captured `var` reads across `await` and `yield` (#31998) (Cameron)
+- 5da3a84 minifier: Preserve loop body bindings when folding `if` into `for` (#31986) (Cameron)
+- 6a52788 minifier: Keep method calls unbound when folding conditionals to optional chains (#31985) (Cameron)
+- 76dc0b7 minifier: Keep conditions on a `for-in` variable with a falsy initializer (#31964) (Dunqing)
+- 6d02a8d minifier: Drop unreferenced dead `using` declarations (#31959) (Dunqing)
+- 49061f6 minifier: Keep declarations that an unreachable export needs (#31716) (Sebastian)
+- 97ccf41 minifier: Don't move variables of functions out of dead code (#31717) (Sebastian)
+
+### ⚡ Performance
+
+- d944b1c minifier: Avoid repeated reference scans in symbol mutation checks (#32435) (Cameron)
+- 9750bba minifier: Skip the IIFE helper for non-call expressions (#32438) (Cameron)
+- e4721e4 minifier: Reuse the statement buffer for single-statement lists (#32375) (Cameron)
+- 2b559e0 minifier: Keep computed property rewrites out of the hot expression visitor (#32217) (Cameron)
+- 2ba6bee minifier: Consume conditional branches when merging calls and assignments (#32214) (Cameron)
+- 9cfcfcd minifier: Move retained operands and track discarded references directly (#32213) (Cameron)
+- 2dc97fa minifier: Move operands and statement bodies through in-place rewrites (#32212) (Cameron)
+- b68cec3 minifier: Remove newly unused functions in the same pass (#32188) (Cameron)
+
+### 📚 Documentation
+
+- 6fda96c minifier: Document the side-effect assumption for `typeof` on global identifiers (#32386) (Cameron)
+- 491bdde minifier: Require agents to check assumptions before proposing fixes (#32381) (Cameron)
+- beccc4f minifier: Clarify the TDZ assumption in AGENTS.md (#32045) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

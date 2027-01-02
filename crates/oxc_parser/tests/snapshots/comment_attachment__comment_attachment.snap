@@ -47,6 +47,88 @@ let x = /* before */ 1 + /* mid */ 2;
 ---
 /* in */ -> Leading IdentifierReference `b`
 
+=== js ===
+foo + /* comment */ (foo2)
+---
+/* comment */ -> Leading ParenthesizedExpression `(foo2)`
+
+##### stripped_parentheses
+
+=== js ===
+foo + /* comment */ (foo2)
+---
+/* comment */ -> Leading IdentifierReference `foo2`
+
+=== js ===
+foo + /* outer */ ((/* inner */ x + y) /* end */)
+---
+/* outer */ -> Leading BinaryExpression `x + y`
+/* inner */ -> Leading BinaryExpression `x + y`
+/* end */ -> Trailing BinaryExpression `x + y`
+
+=== js ===
+(x) /* left */ + /* right */ (y)
+---
+/* left */ -> Trailing IdentifierReference `x`
+/* right */ -> Leading IdentifierReference `y`
+
+=== js ===
+tag`${/* a */ (/* b */ x /* c */) /* d */}text${// e
+(y) // f
+}`
+---
+/* a */ -> Leading IdentifierReference `x`
+/* b */ -> Leading IdentifierReference `x`
+/* c */ -> Trailing IdentifierReference `x`
+/* d */ -> Trailing IdentifierReference `x`
+// e -> Leading IdentifierReference `y`
+// f -> Trailing IdentifierReference `y`
+
+=== js ===
+f /* callee */ (/* a */ (x) /* b */, /* c */ (y) /* d */)
+---
+/* callee */ -> Trailing IdentifierReference `f`
+/* a */ -> Leading IdentifierReference `x`
+/* b */ -> Trailing IdentifierReference `x`
+/* c */ -> Leading IdentifierReference `y`
+/* d */ -> Trailing IdentifierReference `y`
+
+=== js ===
+f(x, /* outer */ (/* inner */
+y))
+---
+/* outer */ -> Leading IdentifierReference `y`
+/* inner */ -> Leading IdentifierReference `y`
+
+=== js ===
+f((x), // after comma
+y)
+---
+// after comma -> Trailing IdentifierReference `x`
+
+=== js ===
+if /* before */ ((x)) /* after */ f()
+---
+/* before */ -> Dangling IfStatement `if /* before */ ((x)) /* after */ f()`
+/* after */ -> Leading ExpressionStatement `f()`
+
+=== js ===
+class C { #x; f() { return #x in ((b) // c
+); } }
+---
+// c -> Trailing IdentifierReference `b`
+
+=== js ===
+a + /* @__PURE__ */ (f())
+---
+/* @__PURE__ */ -> Leading CallExpression `f()`
+
+=== ts (unambiguous) ===
+type T = /* before */ (A | B) /* after */;
+---
+/* before */ -> Leading TSUnionType `A | B`
+/* after */ -> Trailing TSUnionType `A | B`
+
 ##### before_tokens
 
 === js ===

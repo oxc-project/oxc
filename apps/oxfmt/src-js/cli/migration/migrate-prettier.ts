@@ -78,6 +78,17 @@ export async function runMigratePrettier() {
   } else {
     oxfmtrc.sortPackageJson = false;
   }
+
+  // Prettier formats these only with a plugin, but Oxfmt always does.
+  const newlyFormatted = ["svelte", "astro", "toml"].filter(
+    (lang) => !enabledPlugins.has(`prettier-plugin-${lang}`),
+  );
+  if (newlyFormatted.length > 0) {
+    warnings.push(
+      `Oxfmt also formats ${newlyFormatted.map((lang) => `"**/*.${lang}"`).join(", ")} by default, add them to "ignorePatterns" to skip`,
+    );
+  }
+
   Object.assign(oxfmtrc, migratePluginOptions(options, enabledPlugins, true));
 
   if (Array.isArray(overrides)) {
@@ -352,10 +363,11 @@ const PARSER_TO_LANGUAGE = new Map<unknown, Language>([
   ["glimmer", "handlebars"],
   ["svelte", "svelte"],
   ["astro", "astro"],
+  ["toml", "toml"],
 ]);
 
 // Plugin options: only enable when the corresponding Prettier plugin is used.
-// Empty object means "enabled with defaults"; Tailwind and Svelte are disabled by default.
+// Empty object means "enabled with defaults"; for Svelte and Astro, that only enables MDX code blocks, files are always formatted.
 // In overrides, namespaces are deep-merged with top-level, so only set ones are needed.
 function migratePluginOptions(
   options: Record<string, unknown>,
@@ -408,6 +420,7 @@ const NAMESPACED_PLUGINS = [
 
 const KNOWN_PLUGINS = new Set<unknown>([
   "prettier-plugin-packagejson",
+  "prettier-plugin-toml",
   ...NAMESPACED_PLUGINS.map(([plugin]) => plugin),
 ]);
 

@@ -34,7 +34,7 @@ fn redeclarations_with_synthetic_spans() {
         "export function f(e) { var e; return e }",
     );
     test_unspanned_bindings("export function f(e) { var e }", "export function f(e) {}");
-    test_unspanned_bindings("export function f(...e) { var e }", "export function f(...e) {}");
+    test_unspanned_bindings("export function f(...e) { var e }", "export function f() {}");
     test_unspanned_bindings(
         "export function f() { return; var x; var x }",
         "export function f() {}",
@@ -52,8 +52,8 @@ fn redeclarations_with_synthetic_spans() {
         "export function f() { try { x() } catch (e) { return e } }",
     );
     test_unspanned_bindings(
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { var e } return e }",
+        "export function f() { try { x() } catch (e) { if (0) var e } return [e] }",
+        "export function f() { try { x() } catch (e) { var e } return [e] }",
     );
     test_unspanned_bindings(
         "export function f() { var x; function x() {} }",
@@ -221,9 +221,7 @@ fn dirty_declaration_worklist_shares_one_statement() {
         "var a0 = (foo(), 0), a1 = (foo(), 0), a2 = (foo(), 0);
          var b0 = a0, b1 = a1, b2 = a2;",
         "foo(); foo(); foo();",
-        // Pass 1 drops the `b` declaration and reduces the dirtied `a`
-        // initializers; pass 2 lowers the leftover declarators to statements.
-        2,
+        1,
         &options,
     );
 }

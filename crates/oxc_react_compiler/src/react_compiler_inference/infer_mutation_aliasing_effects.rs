@@ -14,7 +14,7 @@
 use std::{borrow::Cow, cell::Cell, cmp::Reverse, collections::BinaryHeap, rc::Rc};
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_diagnostics::OxcDiagnostic;
@@ -125,7 +125,7 @@ pub fn infer_mutation_aliasing_effects<'a>(
         return Ok(());
     }
 
-    let block_ids: SmallVec<[BlockId; 16]> = func.body.blocks.keys().copied().collect();
+    let block_ids: SmallVec<BlockId, 16> = func.body.blocks.keys().copied().collect();
 
     // `states_by_block` and per-instruction caches are only ever re-read when a
     // block is visited more than once, which requires a CFG cycle. If every edge
@@ -198,7 +198,7 @@ pub fn infer_mutation_aliasing_effects<'a>(
             }
 
             let successors = terminal_successors(&func.body.blocks[&block_id].terminal);
-            let mut succ_indices: SmallVec<[usize; 2]> = SmallVec::new();
+            let mut succ_indices: SmallVec<usize, 2> = SmallVec::new();
             for succ_id in successors {
                 if let Some(succ_idx) = func.body.blocks.get_index_of(&succ_id) {
                     succ_indices.push(succ_idx);
@@ -254,7 +254,7 @@ pub fn infer_mutation_aliasing_effects<'a>(
         }
 
         let successors = terminal_successors(&func.body.blocks[&block_id].terminal);
-        let mut succ_indices: SmallVec<[usize; 2]> = SmallVec::new();
+        let mut succ_indices: SmallVec<usize, 2> = SmallVec::new();
         for succ_id in successors {
             if let Some(succ_idx) = func.body.blocks.get_index_of(&succ_id) {
                 succ_indices.push(succ_idx);
@@ -796,7 +796,7 @@ enum EffectKey {
         receiver: IdentifierId,
         function: IdentifierId,
         mutates_function: bool,
-        args: SmallVec<[ArgKey; 4]>,
+        args: SmallVec<ArgKey, 4>,
         into: IdentifierId,
     },
     CreateFrom {
@@ -861,7 +861,7 @@ enum EffectKey {
     CreateFunction {
         into: IdentifierId,
         function_id: FunctionId,
-        captures: SmallVec<[IdentifierId; 4]>,
+        captures: SmallVec<IdentifierId, 4>,
     },
     /// Synthetic keys used by the `Assign` handler for kind-preserving copies;
     /// they share the ValueId cache but never collide with real-effect keys.
@@ -886,7 +886,7 @@ enum ArgKey {
 fn effect_key(effect: &AliasingEffect) -> EffectKey {
     match effect {
         AliasingEffect::Apply { receiver, function, mutates_function, args, into, .. } => {
-            let mut key_args: SmallVec<[ArgKey; 4]> = args
+            let mut key_args: SmallVec<ArgKey, 4> = args
                 .iter()
                 .map(|a| match a {
                     PlaceOrSpreadOrHole::Hole => ArgKey::Hole,
@@ -1491,7 +1491,7 @@ fn freeze_function_captures_transitive(
     reason: ValueReason,
 ) {
     if let Some(&func_id) = context.function_values.get(&value_id) {
-        let ctx_ids: SmallVec<[IdentifierId; 4]> =
+        let ctx_ids: SmallVec<IdentifierId, 4> =
             env.functions[func_id].context.iter().map(|p| p.identifier).collect();
         for ctx_id in ctx_ids {
             // Replicate InferenceState::freeze() logic inline —
@@ -3409,31 +3409,35 @@ fn create_temp_place(env: &mut Environment, span: Option<Span>) -> Place {
 /// successors but NOT pseudo-successors (fallthroughs). Fallthroughs for
 /// Logical/Ternary/Optional and Try/Scope/PrunedScope are reached naturally
 /// via the block iteration order (blocks are stored in topological order).
-fn terminal_successors(terminal: &Terminal) -> SmallVec<[BlockId; 2]> {
+fn terminal_successors(terminal: &Terminal) -> SmallVec<BlockId, 2> {
     match terminal {
-        Terminal::Goto { block, .. } => smallvec![*block],
-        Terminal::If { consequent, alternate, .. } => smallvec![*consequent, *alternate],
-        Terminal::Branch { consequent, alternate, .. } => smallvec![*consequent, *alternate],
+        Terminal::Goto { block, .. } => SmallVec::from([*block]),
+        Terminal::If { consequent, alternate, .. } => SmallVec::from([*consequent, *alternate]),
+        Terminal::Branch { consequent, alternate, .. } => SmallVec::from([*consequent, *alternate]),
         Terminal::Switch { cases, .. } => cases.iter().map(|c| c.block).collect(),
-        Terminal::For { init, .. } => smallvec![*init],
-        Terminal::ForOf { init, .. } | Terminal::ForIn { init, .. } => smallvec![*init],
-        Terminal::DoWhile { loop_block, .. } => smallvec![*loop_block],
-        Terminal::While { test, .. } => smallvec![*test],
+        Terminal::For { init, .. } => SmallVec::from([*init]),
+        Terminal::ForOf { init, .. } | Terminal::ForIn { init, .. } => SmallVec::from([*init]),
+        Terminal::DoWhile { loop_block, .. } => SmallVec::from([*loop_block]),
+        Terminal::While { test, .. } => SmallVec::from([*test]),
         Terminal::Return { .. } | Terminal::Throw { .. } | Terminal::Unreachable { .. } => {
-            smallvec![]
+            SmallVec::new()
         }
-        Terminal::Try { block, .. } => smallvec![*block],
+        Terminal::Try { block, .. } => SmallVec::from([*block]),
         Terminal::MaybeThrow { continuation, handler, .. } => {
-            let mut v = smallvec![*continuation];
+            let mut v = SmallVec::from([*continuation]);
             if let Some(h) = handler {
                 v.push(*h);
             }
             v
         }
-        Terminal::Label { block, .. } | Terminal::Sequence { block, .. } => smallvec![*block],
-        Terminal::Logical { test, .. } | Terminal::Ternary { test, .. } => smallvec![*test],
-        Terminal::Optional { test, .. } => smallvec![*test],
-        Terminal::Scope { block, .. } | Terminal::PrunedScope { block, .. } => smallvec![*block],
+        Terminal::Label { block, .. } | Terminal::Sequence { block, .. } => {
+            SmallVec::from([*block])
+        }
+        Terminal::Logical { test, .. } | Terminal::Ternary { test, .. } => SmallVec::from([*test]),
+        Terminal::Optional { test, .. } => SmallVec::from([*test]),
+        Terminal::Scope { block, .. } | Terminal::PrunedScope { block, .. } => {
+            SmallVec::from([*block])
+        }
     }
 }
 

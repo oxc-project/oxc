@@ -82,6 +82,7 @@ pub fn try_fold_known_global_methods<'a>(
         "toLowerCase" | "toUpperCase" | "trim" | "trimStart" | "trimEnd" => {
             try_fold_string_casing(arguments, name, object, ctx)
         }
+        "substr" => try_fold_string_substr(arguments, object, ctx),
         "substring" | "slice" => try_fold_string_substring_or_slice(arguments, object, ctx),
         "indexOf" | "lastIndexOf" | "includes" => match object {
             Expression::ArrayExpression(array) => {
@@ -283,6 +284,46 @@ fn try_fold_string_substring_or_slice<'a>(
     };
     let start = to_unit(start_idx, 0);
     let end = to_unit(end_idx, usize::MAX).max(start);
+    Some(string_window(value, start, end - start, ctx))
+}
+
+fn try_fold_string_substr<'a>(
+    args: &ArenaVec<'a, Argument<'a>>,
+    object: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    if args.len() > 2 {
+        return None;
+    }
+    let Expression::StringLiteral(string) = object else { return None };
+    let start = match args.first() {
+        Some(arg) => {
+            side_free_primitive(arg.as_expression()?, ctx)?.to_number(ctx)?.to_integer_or_infinity()
+        }
+        None => 0.0,
+    };
+    let length = match args.get(1) {
+        Some(arg) => side_free_primitive(arg.as_expression()?, ctx)?,
+        None => ConstantValue::Undefined,
+    };
+    let count = match length {
+        ConstantValue::Undefined => usize::MAX,
+        length => length.to_number(ctx)?.to_integer_or_infinity() as usize,
+    };
+    let start = if start < 0.0 {
+        string.value.len_utf16().saturating_sub((-start) as usize)
+    } else {
+        start as usize
+    };
+    Some(string_window(string.value, start, count, ctx))
+}
+
+fn string_window<'a>(
+    value: JSStr<'a>,
+    start: usize,
+    count: usize,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> ConstantValue<'a> {
     // Skip the prefix once, then size the actual UTF-16 window. An omitted end must not
     // reserve the whole receiver for a tiny suffix. Counting only the window also avoids
     // scanning the rest of the receiver when an explicit end selects a short prefix.
@@ -290,12 +331,12 @@ fn try_fold_string_substring_or_slice<'a>(
     if start > 0 {
         units.nth(start - 1);
     }
-    let units = units.take(end - start);
+    let units = units.take(count);
     // Each unit takes at most three bytes, including a half split from a surrogate pair.
     let capacity = units.clone().count().saturating_mul(3).min(value.len());
     let mut result = JSStrBuilder::with_capacity_in(capacity, ctx);
     result.push_code_units(units);
-    Some(ConstantValue::String(result.into_js_str()))
+    ConstantValue::String(result.into_js_str())
 }
 
 #[cfg(test)]
@@ -567,7 +608,7 @@ fn try_fold_string_from_code_point<'a>(
     if !ctx.is_global_expr("String", object) {
         return None;
     }
-    let mut points = SmallVec::<[JSChar; 8]>::new();
+    let mut points = SmallVec::<JSChar, 8>::new();
     let mut capacity = 0;
     for arg in args {
         let value = arg.as_expression()?.get_side_free_number_value(ctx)?;
@@ -728,8 +769,13 @@ fn try_fold_cbrt<'a>(
     if arg_val.is_infinite() || arg_val.is_nan() || arg_val == 0.0 {
         return Some(ConstantValue::Number(arg_val));
     }
-    let calculated_val = arg_val.cbrt();
-    (calculated_val.fract() == 0.0).then_some(ConstantValue::Number(calculated_val))
+    // Host and target cube roots can round differently near an integer.
+    // Verify the cube using exact integer arithmetic in the safe range.
+    if arg_val.fract() != 0.0 || arg_val.abs() >= 2f64.powi(53) {
+        return None;
+    }
+    let root = arg_val.cbrt().round();
+    (root * root * root == arg_val).then_some(ConstantValue::Number(root))
 }
 
 fn try_fold_math_unary<'a>(
@@ -782,7 +828,7 @@ fn try_fold_math_variadic<'a>(
     if !ctx.is_global_expr("Math", object) {
         return None;
     }
-    let mut numbers = SmallVec::<[f64; 8]>::new();
+    let mut numbers = SmallVec::<f64, 8>::new();
     for arg in args {
         let expr = arg.as_expression()?;
         let value = expr.get_side_free_number_value(ctx)?;

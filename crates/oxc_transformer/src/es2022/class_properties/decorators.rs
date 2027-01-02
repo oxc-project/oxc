@@ -124,7 +124,7 @@ impl<'a> ClassProperties<'a> {
         let standard = self.decorator_state.enabled();
         let is_decorated = standard && lowering.has_decorators();
         let has_auto_accessor = standard && lowering.has_auto_accessor();
-        let temps = ClassTemps::new(lowering.needs_per_evaluation_state(), ctx);
+        let temps = ClassTemps::new(lowering.needs_per_evaluation_state(), body, ctx);
         // The heritage is evaluated in the class scope, where the class name is the inner binding
         // that the class decorators initialize.
         let heritage_class_symbol = class_name_binding
@@ -145,7 +145,7 @@ impl<'a> ClassProperties<'a> {
             StandardDecoratorState::report_decorated_private_method_writes(body, ctx);
             StandardDecoratorState::coerce_decorated_keys(body, &mut tables, ctx);
         }
-        if temps.is_per_evaluation() {
+        if lowering.needs_per_evaluation_state() {
             self.decorator_state.lower_auto_accessors(
                 body,
                 class_scope_id,

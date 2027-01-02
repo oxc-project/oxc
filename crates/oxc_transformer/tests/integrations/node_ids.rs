@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use oxc_allocator::Allocator;
 use oxc_ast::{AstKind, AstType, ast::Program};
@@ -11,231 +11,153 @@ use oxc_span::{GetSpan, SourceType, Span};
 use oxc_syntax::node::NodeId;
 use oxc_transformer::{TransformOptions, Transformer};
 
-struct NodeIdentityCollector {
-    nodes: FxHashMap<NodeId, (AstType, Span)>,
-    ordered: Vec<NodeId>,
+fn parse<'a>(allocator: &'a Allocator, source: &'a str, source_type: SourceType) -> Program<'a> {
+    let parsed = Source::from_str(source, source_type, allocator).parse();
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    parsed.program
 }
 
-impl<'a> Visit<'a> for NodeIdentityCollector {
+fn transform<'a>(allocator: &'a Allocator, program: &mut Program<'a>, options: &TransformOptions) {
+    let scoping =
+        SemanticBuilder::new().with_enum_eval(true).build(program).semantic.into_scoping();
+    let result =
+        Transformer::new(allocator, Path::new(""), options).build_with_scoping(scoping, program);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}
+
+#[derive(Default)]
+struct Nodes {
+    assigned: FxHashMap<NodeId, (AstType, Span)>,
+    missing: usize,
+}
+
+impl<'a> Visit<'a> for Nodes {
     fn enter_node(&mut self, kind: AstKind<'a>) {
         let id = kind.node_id();
-        self.ordered.push(id);
-        if id != NodeId::DUMMY || self.ordered.len() == 1 {
-            let prev = self.nodes.insert(id, (kind.ty(), kind.span()));
-            assert!(prev.is_none(), "duplicate live NodeId {id:?} for {:?}", kind.ty());
+        if matches!(kind, AstKind::Program(_)) {
+            assert_eq!(id, NodeId::ROOT);
+        } else if id == NodeId::DUMMY {
+            self.missing += 1;
+            return;
         }
+        let previous = self.assigned.insert(id, (kind.ty(), kind.span()));
+        assert!(previous.is_none(), "duplicate {id:?} on {:?}", kind.ty());
     }
 }
 
-fn collect_nodes(program: &Program<'_>) -> (Vec<NodeId>, FxHashMap<NodeId, (AstType, Span)>) {
-    let mut collector = NodeIdentityCollector { nodes: FxHashMap::default(), ordered: Vec::new() };
-    collector.visit_program(program);
-    (collector.ordered, collector.nodes)
-}
-
-fn assert_all_non_dummy_unique_in_bounds(
-    program: &Program<'_>,
-) -> FxHashMap<NodeId, (AstType, Span)> {
-    let (ordered, nodes) = collect_nodes(program);
-    let next = program.next_node_id.get();
-    assert_eq!(ordered.first(), Some(&NodeId::ROOT));
-    for &id in &ordered[1..] {
-        assert_ne!(id, NodeId::DUMMY, "unexpected DUMMY NodeId in program");
-        assert!(id.index() < next as usize, "NodeId {id:?} exceeds next_node_id {next}");
-    }
-    assert_eq!(nodes.len(), ordered.len());
+fn nodes(program: &Program<'_>) -> Nodes {
+    let mut nodes = Nodes::default();
+    nodes.visit_program(program);
+    let next = program.next_node_id.get() as usize;
+    assert!(nodes.assigned.keys().all(|id| id.index() < next));
     nodes
-}
-
-fn assert_dense_sequential(program: &Program<'_>) -> FxHashMap<NodeId, (AstType, Span)> {
-    let (ordered, nodes) = collect_nodes(program);
-    assert_eq!(program.next_node_id.get() as usize, ordered.len());
-    for (expected, &id) in ordered.iter().enumerate() {
-        assert_eq!(id.index(), expected, "expected dense sequential NodeId at index {expected}");
-    }
-    nodes
-}
-
-fn comment_text<'a>(source: &'a str, comment: &oxc_ast::Comment) -> &'a str {
-    comment.content_span().source_text(source).trim()
 }
 
 #[test]
-fn transformer_allocates_unique_node_ids_and_remaps_comments() {
+fn tsx_lowering_preserves_ids_and_remaps_comments() {
     let allocator = Allocator::default();
     let source = r#"
-/* removed type */
-type User = { name: string };
-/* removed interface */
-interface Config { enabled: boolean }
-/* keep enum */
-enum Mode { Fast = 1, Slow = 2 }
-/* keep fn */
-export function render(user?: User, cfg?: Config) {
-    /* keep jsx */
-    const label = user?.name ?? "anon";
-    return <div data-enabled={cfg?.enabled}>{label}{Mode.Fast}</div>;
-}
+/* v8 ignore file */
+import type { User } from './types';
+/* type */
+type Props = { user?: User };
+/* interface */
+interface Options { props: Props }
+enum Mode { Fast = 1 }
+/* keep */
+export const render = ({ props }: Options) => <div>{props.user?.name ?? "anon"}{Mode.Fast}</div>;
 "#;
+    let mut program = parse(&allocator, source, SourceType::tsx());
+    let next = program.next_node_id.get();
+    assert!(program.comments.iter().all(|comment| comment.node_id.get().is_some()));
+    let owner = program.comments[3].node_id.get().unwrap();
+    let identity = nodes(&program).assigned[&owner];
 
-    let parsed = Source::from_str(source, SourceType::tsx(), &allocator).parse();
-    assert!(parsed.diagnostics.is_empty());
-    let mut program = parsed.program;
+    transform(&allocator, &mut program, &TransformOptions::from_target("es2015").unwrap());
+    let transformed = nodes(&program);
+    assert!(program.next_node_id.get() > next);
+    assert_eq!(transformed.missing, 0);
+    assert_eq!(program.comments[3].node_id.get(), Some(owner));
+    assert_eq!(transformed.assigned[&owner], identity);
 
-    let initial_nodes = assert_all_non_dummy_unique_in_bounds(&program);
-    let next_before = program.next_node_id.get();
+    let result = SemanticBuilder::new().with_build_nodes(true).build(&program);
+    assert!(result.diagnostics.is_empty());
+    assert_eq!(program.comments.len(), 4);
+    assert!(program.comments[..3].iter().all(|comment| comment.node_id.get().is_none()));
+    let remapped = result.semantic.nodes().kind(program.comments[3].node_id.get().unwrap());
+    assert_eq!((remapped.ty(), remapped.span()), identity);
+}
 
-    let initial_comment_owners: FxHashMap<&str, (NodeId, (AstType, Span))> = program
-        .comments
-        .iter()
-        .map(|comment| {
-            let text = comment_text(source, comment);
-            let owner_id = comment.node_id.get().expect("parser should attach comment owner");
-            let identity = initial_nodes[&owner_id];
-            (text, (owner_id, identity))
-        })
-        .collect();
-    assert_eq!(initial_comment_owners.len(), 5);
+#[test]
+fn ancestry_fills_missing_ids_after_exponentiation_lowering() {
+    let allocator = Allocator::default();
+    let mut program =
+        parse(&allocator, "function pow(obj) { obj['prop'] **= 2; }", SourceType::mjs());
+    transform(&allocator, &mut program, &TransformOptions::from_target("es2015").unwrap());
+    let before = nodes(&program);
+    let next = program.next_node_id.get() as usize;
+    assert!(before.missing > 0);
 
-    let scoping =
-        SemanticBuilder::new().with_enum_eval(true).build(&program).semantic.into_scoping();
-    let options = TransformOptions::from_target("es2015").unwrap();
-    let ret = Transformer::new(&allocator, Path::new("component.tsx"), &options)
-        .build_with_scoping(scoping, &mut program);
-    assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
-
-    assert!(
-        program.next_node_id.get() > next_before,
-        "expected transformer to allocate fresh NodeIds"
-    );
-    let nodes_after_transform = assert_all_non_dummy_unique_in_bounds(&program);
-    for surviving_label in ["keep fn", "keep jsx"] {
-        let (orig_id, orig_identity) = initial_comment_owners[surviving_label];
-        assert_eq!(
-            nodes_after_transform.get(&orig_id),
-            Some(&orig_identity),
-            "surviving owner for '{surviving_label}' should preserve original NodeId after transform"
-        );
+    let result = SemanticBuilder::new().build(&program);
+    assert!(result.diagnostics.is_empty());
+    let after = nodes(&program);
+    assert_eq!(after.missing, 0);
+    assert_eq!(program.next_node_id.get() as usize, next + before.missing);
+    for (id, identity) in before.assigned {
+        assert_eq!(after.assigned[&id], identity);
     }
+}
 
-    let ancestry = SemanticBuilder::new().build(&program);
-    assert!(ancestry.diagnostics.is_empty());
-    let nodes_after_ancestry = assert_all_non_dummy_unique_in_bounds(&program);
-    assert_eq!(nodes_after_ancestry, nodes_after_transform);
+fn assert_distinct_ids(source: &str, options: &TransformOptions, kind: AstType, expected: usize) {
+    let allocator = Allocator::default();
+    let mut program = parse(&allocator, source, SourceType::mjs());
+    transform(&allocator, &mut program, options);
 
-    for surviving_label in ["keep fn", "keep jsx"] {
-        let (orig_id, orig_identity) = initial_comment_owners[surviving_label];
-        assert_eq!(
-            nodes_after_ancestry.get(&orig_id),
-            Some(&orig_identity),
-            "surviving owner for '{surviving_label}' should preserve original NodeId in Ancestry mode"
-        );
-    }
+    let nodes = nodes(&program);
+    assert_eq!(nodes.missing, 0, "{source}");
+    assert_eq!(nodes.assigned.values().filter(|(ty, _)| *ty == kind).count(), expected, "{source}");
+}
 
-    let full = SemanticBuilder::new().with_build_nodes(true).build(&program);
-    assert!(full.diagnostics.is_empty());
-    let dense_nodes = assert_dense_sequential(&program);
+#[test]
+fn exponentiation_assignment_uses_distinct_private_name_ids() {
+    let mut options = TransformOptions::default();
+    options.env.es2016.exponentiation_operator = true;
+    let source = "class C { #x; square() { this.#x **= 2; } }";
+    assert_distinct_ids(source, &options, AstType::PrivateIdentifier, 3);
+}
 
-    let comments_by_text: FxHashMap<&str, Option<NodeId>> = program
-        .comments
-        .iter()
-        .map(|comment| (comment_text(source, comment), comment.node_id.get()))
-        .collect();
+#[test]
+fn logical_assignment_uses_distinct_property_node_ids() {
+    let options = TransformOptions::from_target("es2020").unwrap();
+    assert_distinct_ids("function f(obj) { obj.x ||= 1; }", &options, AstType::IdentifierName, 2);
+}
 
-    for removed_label in ["removed type", "removed interface"] {
-        assert_eq!(
-            comments_by_text[removed_label], None,
-            "comment '{removed_label}' on erased TypeScript declaration should be orphaned"
-        );
-    }
-    for surviving_label in ["keep fn", "keep jsx"] {
-        let new_id = comments_by_text[surviving_label]
-            .unwrap_or_else(|| panic!("comment '{surviving_label}' should keep an owner"));
-        assert_eq!(
-            dense_nodes[&new_id], initial_comment_owners[surviving_label].1,
-            "remapped owner for '{surviving_label}' should point to the same AST node"
-        );
-    }
-
-    for comment in &program.comments {
-        if let Some(id) = comment.node_id.get() {
-            assert!(dense_nodes.contains_key(&id), "dangling comment owner {id:?}");
-        }
+#[test]
+fn duplicated_template_keys_have_unique_node_ids() {
+    let options = TransformOptions::from_target("es2017").unwrap();
+    for source in [
+        "function f(obj) { obj[`key`] ||= 1; }",
+        "function f(obj) { const { [`key`]: value, ...rest } = obj; }",
+    ] {
+        assert_distinct_ids(source, &options, AstType::TemplateElement, 2);
     }
 }
 
 #[test]
-fn transformer_clone_in_dummy_nodes_filled_by_ancestry_semantic() {
-    let allocator = Allocator::default();
-    let source = "/* keep */ export function pow(obj) { obj['prop'] **= 2; return obj; }";
-    let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
-    assert!(parsed.diagnostics.is_empty());
-    let mut program = parsed.program;
+fn react_refresh_helper_calls_have_unique_node_ids() {
+    let source = "function Foo() {} function Bar() {}";
+    for helper in ["reg", "window.reg", "import.meta.reg"] {
+        let allocator = Allocator::default();
+        let mut program = parse(&allocator, source, SourceType::jsx());
+        let mut options = TransformOptions::default();
+        options.jsx.refresh = Some(oxc_transformer::ReactRefreshOptions {
+            refresh_reg: helper.into(),
+            ..Default::default()
+        });
+        transform(&allocator, &mut program, &options);
 
-    let keep_owner_before = program.comments[0].node_id.get().unwrap();
-    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
-    let options = TransformOptions::from_target("es2015").unwrap();
-    let ret = Transformer::new(&allocator, Path::new("pow.mjs"), &options)
-        .build_with_scoping(scoping, &mut program);
-    assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
-
-    let (ordered_before_fill, non_dummy_before_fill) = collect_nodes(&program);
-    let next_before_fill = program.next_node_id.get();
-    let dummy_count = ordered_before_fill[1..].iter().filter(|&&id| id == NodeId::DUMMY).count();
-    assert!(dummy_count > 0, "expected exponentiation lowering to exercise clone_in DUMMY nodes");
-    for &id in non_dummy_before_fill.keys() {
-        assert!(id.index() < next_before_fill as usize);
+        assert_eq!(nodes(&program).missing, 0, "{helper}");
+        let output = oxc_codegen::Codegen::new().build(&program).code;
+        assert_eq!(output.matches(&format!("{helper}(")).count(), 2, "{output}");
     }
-
-    let ancestry = SemanticBuilder::new().build(&program);
-    assert!(ancestry.diagnostics.is_empty());
-    let nodes_after_fill = assert_all_non_dummy_unique_in_bounds(&program);
-    assert_eq!(program.next_node_id.get(), next_before_fill + u32::try_from(dummy_count).unwrap());
-    assert_eq!(program.comments[0].node_id.get(), Some(keep_owner_before));
-    assert!(nodes_after_fill.contains_key(&keep_owner_before));
-
-    for (id, identity) in non_dummy_before_fill {
-        assert_eq!(nodes_after_fill.get(&id), Some(&identity));
-    }
-
-    let full = SemanticBuilder::new().with_build_nodes(true).build(&program);
-    assert!(full.diagnostics.is_empty());
-    let dense_nodes = assert_dense_sequential(&program);
-    let remapped_owner = program.comments[0].node_id.get().unwrap();
-    assert_eq!(dense_nodes[&remapped_owner], nodes_after_fill[&keep_owner_before]);
-}
-
-#[test]
-fn transformer_removed_ts_import_leaves_no_dangling_comment_owners() {
-    let allocator = Allocator::default();
-    let source = "/* v8 ignore file */\nimport type { Foo } from './types';\n/* keep */ export const value: Foo = 1;";
-    let parsed = Source::from_str(source, SourceType::ts(), &allocator).parse();
-    assert!(parsed.diagnostics.is_empty());
-    let mut program = parsed.program;
-
-    let initial_nodes = assert_all_non_dummy_unique_in_bounds(&program);
-    let keep_comment_initial =
-        program.comments.iter().find(|comment| comment_text(source, comment) == "keep").unwrap();
-    let keep_identity = initial_nodes[&keep_comment_initial.node_id.get().unwrap()];
-
-    let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
-    let ret = Transformer::new(&allocator, Path::new("types.ts"), &TransformOptions::default())
-        .build_with_scoping(scoping, &mut program);
-    assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
-
-    let full = SemanticBuilder::new().with_build_nodes(true).build(&program);
-    assert!(full.diagnostics.is_empty());
-    let dense_nodes = assert_dense_sequential(&program);
-
-    let live_ids: FxHashSet<NodeId> = dense_nodes.keys().copied().collect();
-    for comment in &program.comments {
-        if let Some(id) = comment.node_id.get() {
-            assert!(live_ids.contains(&id), "comment has dangling NodeId {id:?}");
-        }
-    }
-
-    let keep_comment_after =
-        program.comments.iter().find(|comment| comment_text(source, comment) == "keep").unwrap();
-    let keep_owner_after = keep_comment_after.node_id.get().expect("keep comment should survive");
-    assert_eq!(dense_nodes[&keep_owner_after], keep_identity);
 }

@@ -83,6 +83,12 @@ This also lets an unused `new Int8Array(n)` (or any TypedArray) with a numeric-l
 
 For `ArrayBuffer`, this assumption covers backing-store allocation failures after successful length conversion. The [constructor](https://tc39.es/ecma262/multipage/structured-data.html#sec-arraybuffer-length) converts its length with [ToIndex](https://tc39.es/ecma262/multipage/abstract-operations.html#sec-toindex) before allocating its backing store with [CreateByteDataBlock](https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-createbytedatablock). An unused `new ArrayBuffer(9007199254740991)` can therefore be dropped even if the engine cannot allocate it. Invalid lengths such as `-1`, `Infinity`, `9007199254740992`, `BigInt`, or `Symbol` are still kept. The current analysis also keeps unknown lengths and calls with an options argument.
 
+### No errors from BigInt size limits
+
+The minifier assumes that BigInt results fit within the engine's size limit. It may move or remove an unused operation such as `2n ** 9007199254740992n` or `1n << 9007199254740992n`, even if the engine would throw a `RangeError` because the result is too large.
+
+This assumption excludes errors such as division by zero (`1n / 0n`) and negative exponents (`2n ** -1n`).
+
 ### Argument coercion in pure built-in calls
 
 For built-ins such as `parseInt`, `Math.abs`, and `String.fromCharCode`, the minifier assumes that converting an argument of unknown type to a string or number will not throw. It can therefore remove a call if its result is unused and evaluating the arguments has no side effects.
@@ -145,6 +151,21 @@ globalThis.Math.PI; // side-effect-free
 globalThis.customThing; // kept (may be a getter)
 console; // side-effect-free to access (calling methods may still have side effects)
 Map.prototype.size; // kept (brand-checked getter throws TypeError)
+```
+
+### No side effects from `typeof` on a global identifier
+
+The minifier assumes that `typeof name` has no side effects even when `name` is an unknown global. If the global is a getter, removing an unused `typeof` expression can skip the getter call.
+
+```javascript
+Object.defineProperty(globalThis, "customThing", {
+  get() {
+    console.log("read");
+  },
+});
+
+typeof customThing; // removed
+typeof globalThis.customThing; // keeps the property read
 ```
 
 ### No side effects from accessing to a global variable named `arguments`

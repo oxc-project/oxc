@@ -14,6 +14,10 @@ const ok = gql`
   query {   user( id : 5 ) { name }  }
 `;
 
+// Only insignificant commas: nothing to print, so the template stays as-is too.
+const comma = gql`,`;
+const commaBetween = gql`${a},${b}`;
+
 `````
 
 # Output
@@ -38,6 +42,10 @@ const ok = gql`
   }
 `;
 
+// Only insignificant commas: nothing to print, so the template stays as-is too.
+const comma = gql`,`;
+const commaBetween = gql`${a},${b}`;
+
 `````
 
 ## `{"printWidth":100}`
@@ -59,5 +67,9 @@ const ok = gql`
     }
   }
 `;
+
+// Only insignificant commas: nothing to print, so the template stays as-is too.
+const comma = gql`,`;
+const commaBetween = gql`${a},${b}`;
 
 `````

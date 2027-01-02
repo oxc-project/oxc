@@ -53,7 +53,7 @@ pub enum ESFeature {
     ES2024UnicodeSetsRegex,
     ES2025DuplicateNamedCapturingGroupsRegex,
     ES2025RegexpModifiers,
-    ES2026ExplicitResourceManagement,
+    ES2027ExplicitResourceManagement,
     ES2020ExportNamespaceFrom,
     ES2020ArbitraryModuleNamespaceNames,
     ES2022TopLevelAwait,
@@ -904,13 +904,13 @@ pub const FEATURE_TARGETS: [(ESFeature, &[(Engine, Version)]); 53usize] = {
             ],
         ),
         (
-            ES2026ExplicitResourceManagement,
+            ES2027ExplicitResourceManagement,
             &[
                 (Chrome, Version(134u16, 0u16, 0u16)),
                 (Node, Version(24u16, 0u16, 0u16)),
                 (Firefox, Version(141u16, 0u16, 0u16)),
                 (Edge, Version(134u16, 0u16, 0u16)),
-                (Es, Version(2026u16, 0, 0)),
+                (Es, Version(2027u16, 0, 0)),
             ],
         ),
         (

@@ -22,12 +22,12 @@ describe("isolated declaration", () => {
     expect(ret).toMatchObject({
       code:
         "/**\n"
-        + "* jsdoc 1\n"
-        + "*/\n"
+        + " * jsdoc 1\n"
+        + " */\n"
         + "export declare class A {\n"
         + "\t/**\n"
-        + "\t* jsdoc 2\n"
-        + "\t*/\n"
+        + "\t * jsdoc 2\n"
+        + "\t */\n"
         + "\tfoo: string;\n"
         + "}\n"
         + "export declare class B {}\n",
@@ -86,5 +86,22 @@ export declare let state: Internal;`,
         + '\tNum = "x1y"\n'
         + "}\n",
     );
+  });
+
+  it.each([
+    ["export function (): void {}", "export declare function(): void;\n"],
+    [
+      "export function (a: string): void;\nexport function (a: string) {}",
+      "export declare function(a: string): void;\n",
+    ],
+    [
+      "namespace N { export function (): void {} }\nexport { N };",
+      "declare namespace N {\n\tfunction(): void;\n}\nexport { N };\n",
+    ],
+  ])("does not panic on a function with a missing name: %j", (source, expected) => {
+    const { code, errors } = isolatedDeclarationSync("test.ts", source);
+
+    expect(errors).not.toEqual([]);
+    expect(code).toBe(expected);
   });
 });

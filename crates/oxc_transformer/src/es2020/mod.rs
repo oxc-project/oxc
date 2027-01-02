@@ -1,5 +1,7 @@
 use oxc_ast::ast::*;
+use oxc_ast_visit::{Visit, walk};
 use oxc_diagnostics::OxcDiagnostic;
+use oxc_semantic::ScopeFlags;
 use oxc_traverse::Traverse;
 
 use crate::{context::TraverseCtx, state::TransformState};
@@ -114,4 +116,40 @@ impl<'a> Traverse<'a, TransformState<'a>> for ES2020<'a> {
             ctx.state.error(warning);
         }
     }
+}
+
+// Wrapping sloppy direct eval in an arrow would hide bindings it introduces from
+// later parameters and the body. Only inspect the expression being moved.
+fn can_wrap_parameter_expression(expr: &Expression<'_>, ctx: &TraverseCtx<'_>) -> bool {
+    let flags = ctx.scoping().scope_flags(ctx.current_scope_id());
+    if flags.is_strict_mode() || !flags.contains_direct_eval() {
+        return true;
+    }
+    let mut finder = DirectEvalFinder { found: false };
+    finder.visit_expression(expr);
+    !finder.found
+}
+
+struct DirectEvalFinder {
+    found: bool,
+}
+
+impl<'a> Visit<'a> for DirectEvalFinder {
+    fn visit_expression(&mut self, expr: &Expression<'a>) {
+        if !self.found {
+            walk::walk_expression(self, expr);
+        }
+    }
+
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if !call.optional && call.callee.is_specific_id("eval") {
+            self.found = true;
+        } else {
+            walk::walk_call_expression(self, call);
+        }
+    }
+
+    fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _: &ArrowFunctionExpression<'a>) {}
 }

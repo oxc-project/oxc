@@ -26,10 +26,9 @@ fn no_cycle_diagnostic(
     stack: &[(CompactStr, Arc<ModuleRecord>)],
     cwd: &Path,
 ) -> OxcDiagnostic {
-    let cycle_description = format_cycle(stack, cwd);
     OxcDiagnostic::warn("Dependency cycle detected")
         .with_help("Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.")
-        .with_note(format!("These paths form a cycle:\n{cycle_description}"))
+        .with_note(format_cycle(stack, cwd))
         .with_label(span)
 }
 
@@ -44,29 +43,24 @@ fn self_referencing_cycle_diagnostic(span: Span, is_import: bool) -> OxcDiagnost
 }
 
 fn format_cycle(stack: &[(CompactStr, Arc<ModuleRecord>)], cwd: &Path) -> String {
-    let mut lines = Vec::with_capacity(stack.len() * 2 + 1);
-
+    const HEADER: &str = "These paths form a cycle:\n";
+    const FOOTER: &str = "╰─────────╯ imports the current file";
+    // Estimate 80 bytes per import for the diagram, specifier and relative path.
+    let mut note = String::with_capacity(HEADER.len() + stack.len() * 80 + FOOTER.len());
+    note.push_str(HEADER);
     for (i, (specifier, module_record)) in stack.iter().enumerate() {
         let path = &module_record.resolved_absolute_path;
-        let relative_path = path
-            .strip_prefix(cwd)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .cow_replace('\\', "/")
-            .into_owned();
-
-        if i == 0 {
-            lines.push(format!("╭──▶ {specifier} ({relative_path})"));
-        } else {
-            lines.push("│         ⬇ imports".to_string());
-            lines.push(format!("│    {specifier} ({relative_path})"));
-        }
+        let relative_path = path.strip_prefix(cwd).unwrap_or(path).to_string_lossy();
+        note.push_str(if i == 0 { "╭──▶ " } else { "│         ⬇ imports\n│    " });
+        note.push_str(specifier);
+        note.push_str(" (");
+        note.push_str(&relative_path.cow_replace('\\', "/"));
+        note.push_str(")\n");
     }
-
-    // Close the cycle - it imports back to the original file
-    lines.push("╰─────────╯ imports the current file".to_string());
-
-    lines.join("\n")
+    note.push_str(FOOTER);
+    // Diagnostics may retain many complete cycles until the reporter consumes them.
+    note.shrink_to_fit();
+    note
 }
 
 // <https://github.com/import-js/eslint-plugin-import/blob/v2.29.1/docs/rules/no-cycle.md>

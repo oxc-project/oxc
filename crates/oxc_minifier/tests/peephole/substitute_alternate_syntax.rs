@@ -159,6 +159,13 @@ fn test_fold_literal_object_constructors() {
     test("x = new Object", "x = ({})");
     test("x = new Object()", "x = ({})");
     test("x = Object()", "x = ({})");
+    test("x = Object(null)", "x = {}");
+    test("x = Object(undefined)", "x = {}");
+    test("x = new Object(void 0)", "x = {}");
+    test("x = new window.Object(null)", "x = {}");
+    test_same("function f(undefined) { return Object(undefined) }");
+    test_same("function f(Object) { return Object(null) }");
+    test_same("x = Object(void effect())");
 
     test(
         "x = (function (){function Object(){this.x=4}return new Object();})();",
@@ -460,6 +467,12 @@ fn nullish_coalesce() {
 
 #[test]
 fn test_fold_arrow_function_return() {
+    test("const foo = () => void 0", "const foo = () => {}");
+    test("const foo = () => undefined", "const foo = () => {}");
+    test("const foo = value => void log(value)", "const foo = value => { log(value) }");
+    test("const foo = () => void (a(), b())", "const foo = () => { a(), b() }");
+    test("const foo = async () => void await f()", "const foo = async () => { await f() }");
+    test_same("const foo = undefined => undefined");
     test("const foo = () => { return 'baz' }", "const foo = () => 'baz'");
     test("const foo = () => { foo.foo; return 'baz' }", "const foo = () => (foo.foo, 'baz')");
 }
@@ -800,7 +813,7 @@ fn test_property_key() {
     test_same("class C { static ['constructor'] = 0 }"); // class C { static constructor = 0 } is an early error
     test_same("class C { static accessor ['constructor'] = 0 }"); // class C { static accessor constructor = 0 } is an early error
     test_same("class C { ['constructor']() {} }"); // computed `constructor` is not treated as a constructor
-    test("class C { 'constructor'() {} }", "class C { constructor() {} }");
+    test("class C { 'constructor'() {} }", "class C {}");
     test_same("class C { *['constructor']() {} }"); // class C { *constructor() {} } is an early error
     test_same("class C { async ['constructor']() {} }"); // class C { async constructor() {} } is an early error
     test_same("class C { async *['constructor']() {} }"); // class C { async *constructor() {} } is an early error
@@ -1006,8 +1019,8 @@ fn optional_catch_binding_after_removed_var() {
     );
     // The `var` is kept, so the catch parameter stays.
     test_smallest(
-        "export function f() { try { x() } catch (e) { if (0) var e } return e }",
-        "export function f() { try { x() } catch (e) { var e } return e }",
+        "export function f() { try { x() } catch (e) { if (0) var e } return [e] }",
+        "export function f() { try { x() } catch (e) { var e } return [e] }",
     );
     test_same_smallest("export function f() { try { x() } catch (e) { var e = 1; return e } }");
     test_smallest(
@@ -1086,10 +1099,26 @@ fn test_object_callee_indirect_call() {
         "(function(x) { return other(x); })(f)(1);",
     );
     test_same("Object(...a)(1)");
+    test("Object(null)?.(sideEffect())", "({})(sideEffect())");
+    test("Object(undefined)?.(sideEffect())", "({})(sideEffect())");
+    test_same("Object(value)?.().x");
+    test("Object(null)(sideEffect())", "({})(sideEffect())");
 }
 
 #[test]
 fn test_rewrite_arguments_copy_loop() {
+    test_same(
+        "async function f() { for (await using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (const r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (using r = [], i = 0; i < arguments.length; i++) r[i] = arguments[i]; }",
+    );
+    test_same(
+        "function f() { for (var r = [], i = 0; i < arguments.length; i--) r[i] = arguments[i]; use(r) }",
+    );
     test(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; a++) r[a] = arguments[a]; console.log(r) }",
         "function _() { console.log([...arguments]) }",
@@ -1172,8 +1201,9 @@ fn test_rewrite_arguments_copy_loop() {
     test_same(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < e; r++) r[a] = arguments[a]; }",
     );
-    test_same(
+    test(
         "function _() { for (var e = arguments.length, r = Array(e), a = 0; a < r; r++) r[a] = arguments[a]; }",
+        "function _() { for (var r = Array(arguments.length), a = 0; a < r; r++) r[a] = arguments[a]; }",
     );
     test(
         "function _() { var arguments; for (var r = [], a = 0; a < arguments.length; a++) r[a] = arguments[a]; }",

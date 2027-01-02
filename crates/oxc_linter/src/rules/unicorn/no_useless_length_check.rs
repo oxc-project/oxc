@@ -21,7 +21,7 @@ use oxc_syntax::{
 
 use crate::{
     AstNode,
-    ast_util::{get_symbol_id_of_variable, variable_declaration_kind},
+    ast_util::{get_symbol_id_of_variable, outermost_paren_parent, variable_declaration_kind},
     context::LintContext,
     rule::Rule,
     utils::is_same_expression,
@@ -103,7 +103,7 @@ fn is_useless_check<'a>(
     left: &'a Expression<'a>,
     right: &'a Expression<'a>,
     operator: LogicalOperator,
-) -> Option<OxcDiagnostic> {
+) -> Option<Span> {
     let every_condition = ConditionDTO {
         property_name: "every",
         binary_operators: &[BinaryOperator::StrictEquality],
@@ -174,15 +174,7 @@ fn is_useless_check<'a>(
         _ => false,
     };
 
-    if l && r {
-        Some(if active_condition.property_name == "every" {
-            every(binary_expression_span?)
-        } else {
-            some(binary_expression_span?)
-        })
-    } else {
-        None
-    }
+    if l && r { binary_expression_span } else { None }
 }
 
 impl Rule for NoUselessLengthCheck {
@@ -192,12 +184,25 @@ impl Rule for NoUselessLengthCheck {
                 if ![LogicalOperator::And, LogicalOperator::Or].contains(&log_expr.operator) {
                     return;
                 }
+                // The outermost expression of a chain checks all of its operands.
+                if let Some(parent) = outermost_paren_parent(node, ctx)
+                    && let AstKind::LogicalExpression(parent) = parent.kind()
+                    && parent.operator == log_expr.operator
+                {
+                    return;
+                }
                 let mut flat_exprs = Vec::new();
                 make_flat_logical_expression(log_expr, &mut flat_exprs);
-                for window in flat_exprs.windows(2) {
-                    if let Some(diag) = is_useless_check(window[0], window[1], log_expr.operator) {
-                        ctx.diagnostic(diag);
-                    }
+                let mut useless_checks = flat_exprs
+                    .windows(2)
+                    .filter_map(|pair| is_useless_check(pair[0], pair[1], log_expr.operator))
+                    .collect::<Vec<_>>();
+                // A check between two matching calls is found once for each of them.
+                useless_checks.dedup();
+                let diagnostic =
+                    if log_expr.operator == LogicalOperator::Or { every } else { some };
+                for span in useless_checks {
+                    ctx.diagnostic(diagnostic(span));
                 }
             }
             AstKind::ForOfStatement(for_of_stmt) => {

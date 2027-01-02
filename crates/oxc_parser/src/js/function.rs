@@ -6,7 +6,7 @@ use super::FunctionKind;
 use crate::{
     Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
     lexer::Kind,
-    modifiers::{ModifierKind, ModifierKinds, Modifiers},
+    modifiers::{Modifier, ModifierKind, ModifierKinds, Modifiers},
 };
 
 impl FunctionKind {
@@ -398,6 +398,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         if body.is_none() {
             self.check_signature_parameters(&params.items);
+            // Only class members allow parameter decorators, and only on implementations.
+            if matches!(func_kind, FunctionKind::ClassMethod | FunctionKind::Constructor) {
+                let decorators = params
+                    .items
+                    .iter()
+                    .map(|param| &param.decorators)
+                    .chain(params.rest.iter().map(|rest| &rest.decorators));
+                for decorator in decorators.flatten() {
+                    self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
+                }
+            }
         }
         let function_type = match func_kind {
             FunctionKind::Declaration | FunctionKind::DefaultExport => {
@@ -438,9 +449,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     | FunctionKind::DefaultExport
                     | FunctionKind::TSDeclaration
             )
-            && let Some(body) = &body
         {
-            self.error(diagnostics::implementation_in_ambient(Span::empty(body.span.start)));
+            if r#async {
+                // Plain and default-exported async declarations consume `async` before
+                // parsing the function and don't include it in the modifier list.
+                let modifier = modifiers
+                    .get(ModifierKind::Async)
+                    .unwrap_or_else(|| Modifier::new(start, ModifierKind::Async));
+                self.error(diagnostics::modifier_cannot_be_used_in_ambient_context(
+                    modifier.span(),
+                    ModifierKind::Async,
+                ));
+            }
+            if let Some(body) = &body {
+                self.error(diagnostics::implementation_in_ambient(Span::empty(body.span.start)));
+            }
         }
 
         if let Some(generator) = generator {

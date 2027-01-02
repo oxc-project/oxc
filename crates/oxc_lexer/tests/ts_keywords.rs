@@ -1,8 +1,6 @@
 //! TS-mode keyword recognition: the TS set is active only under
-//! `LexOptions::ts`, JS mode must be unaffected, and the wider TS hash key
-//! must separate the pairs the JS key cannot.
-
-#![cfg(target_endian = "little")]
+//! `LexOptions::ts`, JS mode must be unaffected, and the hash
+//! must separate the pairs that their first and last letters and length do not.
 
 use oxc_lexer::{LexOptions, TokenKind, testing::lex_with_cpu};
 use oxc_simd::{DynCpu, test_cpus};
@@ -91,8 +89,7 @@ fn js_keywords_identical_in_both_modes(cpu: DynCpu) {
 
 #[test_cpus]
 fn ts_key_separates_narrow_key_collisions(cpu: DynCpu) {
-    // These pairs share (c0, c1, len) - the JS key cannot tell them apart,
-    // the TS (c0, c1, last, len) key must.
+    // These pairs share (c0, c1, len), which the hash must tell apart.
     assert_eq!(first_kind("static", true, cpu), TokenKind::KwStatic);
     assert_eq!(first_kind("string", true, cpu), TokenKind::KwString);
     assert_eq!(first_kind("declare", true, cpu), TokenKind::KwDeclare);
@@ -225,6 +222,14 @@ fn number_adjacency_long_words(cpu: DynCpu) {
     let long = kinds("3instanceofabcdefghijklmnopqrstuvwxyz x", false, false, cpu);
     assert_eq!(long[0], TokenKind::Number);
     assert_eq!(long[1], TokenKind::Ident);
+}
+
+#[test_cpus]
+fn keyword_right_before_number_or_private_name(cpu: DynCpu) {
+    let case = kinds("case.5:", false, false, cpu);
+    assert_eq!(case[..3], [TokenKind::KwCase, TokenKind::Number, TokenKind::Colon]);
+    let name = kinds("return#x in y", false, false, cpu);
+    assert_eq!(name[..3], [TokenKind::KwReturn, TokenKind::PrivateIdent, TokenKind::KwIn]);
 }
 
 #[test_cpus]

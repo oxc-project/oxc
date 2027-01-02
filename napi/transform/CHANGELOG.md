@@ -4,6 +4,73 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.165.1] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- 246083a transformer/class-properties: Avoid a panic on parameter decorators in static initializers (#32506) (Cameron)
+
+Full release notes: [0.165.1](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01651---2026-12-28)
+
+## [0.165.0] - 2026-12-28
+
+### 🚀 Features
+
+- 185530c transformer: Warn when legacy ignores decorator.lower (#31940) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- e6c639c transformer/object-rest-spread: Lower object rest nested in array rest bindings (#32406) (Cameron)
+- 0686d76 transformer/nullish-coalescing-operator: Preserve direct eval bindings in parameter defaults (#32420) (Cameron)
+- f948648 transformer/jsx: Keep expression comments on lowered JSX calls (#32418) (Cameron)
+- 533958c transformer/class-properties: Emit private method helpers inside unbraced statements (#32414) (Cameron)
+- 78c61d4 transformer/class-properties: Isolate private storage across loop iterations (#32410) (Cameron)
+- 69e9a02 transformer/object-rest-spread: Preserve loop head scope when lowering object rest (#32405) (Cameron)
+- 134b598 transformer/object-rest-spread: Allow var redeclarations of object rest parameters (#32404) (Cameron)
+- a63d508 isolated_declarations: Prevent return count overflow in large functions (#32396) (Cameron)
+- 5db7674 transformer/nullish-coalescing-operator: Preserve anonymous function and class names (#32390) (Cameron)
+- c96e84d transformer/class-properties: Evaluate substitutions before throwing for non-callable `super` tags (#32374) (Cameron)
+- e1eb4e0 isolated_declarations: Leave unary operations on strings unevaluated (#32360) (Cameron)
+- 424e97b isolated_declarations: Resolve enum members before numeric globals (#32357) (Cameron)
+- a04b1cd transformer/typescript: Hoist block functions in sloppy scripts (#32341) (Cameron)
+- 1645481 transformer/typescript: Preserve runtime bindings in merged namespaces (#32340) (Cameron)
+- ab4b299 transformer/typescript: Drop stale references from folded enum initializers (#32338) (Cameron)
+- 3b5e4c4 transformer/typescript: Declare enums after erased namespaces (#32337) (Cameron)
+- 2ab76a1 transformer/typescript: Erase type-only export assignments (#32336) (Cameron)
+- 55df7fc transformer/typescript: Erase aliases to type-only namespaces (#32332) (Cameron)
+- c947a2e codegen: Align leading asterisks in multiline block comments (#32327) (Cameron)
+- 49a46ec transformer/typescript: Bind enum self-references to the generated parameter (#32325) (Cameron)
+- 6297c10 transformer/typescript: Drop references from erased declaration files (#32321) (Cameron)
+- b2c6879 transformer: Initialize enum bindings before evaluating members (#32319) (Cameron)
+- 6583a13 transformer: Preserve the receiver of super tagged templates (#32303) (Cameron)
+- cc17f55 transformer: Defer read-only private destructuring errors until assignment (#32309) (Cameron)
+- d349f48 transformer: Initialize namespace exports before subsequent declarators (#32314) (Cameron)
+- 9d0b1a3 transformer: Preserve optional chain receivers in tagged templates (#32312) (Cameron)
+- e0a3d9b transformer: Capture mutable receivers before calling private getters (#32306) (Cameron)
+- cbaede9 transformer: Isolate private logical assignment receivers in parameter patterns (#32302) (Cameron)
+- e98a274 transformer: Preserve computed super keys across logical assignments (#32300) (Cameron)
+- 7f8f9da transformer/decorators: Preserve runtime references in legacy decorator metadata (#32064) (Cameron)
+- b162082 transformer: Fix references to cloned, removed and renamed code (#31994) (Dunqing)
+- cfc8014 transformer: Keep the direct `eval` scope flag in sync when moving code (#31993) (Dunqing)
+- 28f6ed4 transformer: Bind generated declarations in the scope they are printed in (#31992) (Dunqing)
+- 34eff11 transformer/typescript: Drop references from erased declarations and class members (#32050) (Cameron)
+- 6b6c2d1 semantic: Preserve runtime bindings when erasing TypeScript declarations (#32047) (Cameron)
+- 278b7b5 transformer/typescript: Remove stale bindings for erased embedded enums (#32037) (Cameron)
+- 81beffe transformer/class-properties: Correct scopes for class temporaries and private method helpers (#32035) (Cameron)
+- 81774ef transformer/object-rest-spread: Preserve parameter default references (#32033) (Cameron)
+- 6e413c7 transformer/explicit-resource-management: Skip ambient declarations when lowering top-level `using` (#32029) (Cameron)
+- b101e64 transformer/nullish-coalescing-operator: Correct temporary scopes in parameter patterns (#32027) (Cameron)
+- 0148c7e transformer/class-properties: Preserve destructuring keys when renaming constructor bindings (#32013) (Cameron)
+- b159d3d transformer/class-properties: Preserve member references in parenthesized private field chains (#32008) (Cameron)
+- 0ea39a5 transformer/class-properties: Preserve receivers for parenthesized private tags (#32006) (Cameron)
+
+### ⚡ Performance
+
+- c82b0e6 isolated_declarations: Find the last required parameter once (#32400) (Cameron)
+- 4a44727 transformer/typescript: Keep enum inlining out of the expression walker (#32328) (Cameron)
+
+Full release notes: [0.165.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01650---2026-12-28)
+
 ## [0.164.0] - 2026-12-21
 
 ### 💥 BREAKING CHANGES

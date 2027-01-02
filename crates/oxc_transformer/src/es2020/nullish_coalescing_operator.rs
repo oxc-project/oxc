@@ -61,14 +61,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for NullishCoalescingOperator {
 impl<'a> NullishCoalescingOperator {
     #[cold] // Most `Expression`s are not `??` `LogicalExpression`s
     fn transform_logical_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let wrap_in_arrow = matches!(ctx.ancestor(0), Ancestor::FormalParameterInitializer(_))
+            && super::can_wrap_parameter_expression(expr, ctx);
         expr.replace_with(|expr| {
             let Expression::LogicalExpression(logical_expr) = expr else { unreachable!() };
-            Self::transform_logical_expression_impl(logical_expr, ctx)
+            Self::transform_logical_expression_impl(logical_expr, wrap_in_arrow, ctx)
         });
     }
 
     fn transform_logical_expression_impl(
         logical_expr: ArenaBox<'a, LogicalExpression<'a>>,
+        wrap_in_arrow: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let logical_expr = logical_expr.unbox();
@@ -108,13 +111,7 @@ impl<'a> NullishCoalescingOperator {
             _ => {}
         }
 
-        // After the binding pattern refactor, initializers are directly on FormalParameter
-        // So ctx.ancestor(0) is FormalParameterInitializer when the nullish coalescing
-        // is directly in a parameter's default value
-        let is_parent_formal_parameter =
-            matches!(ctx.ancestor(0), Ancestor::FormalParameterInitializer(_));
-
-        let current_scope_id = if is_parent_formal_parameter {
+        let current_scope_id = if wrap_in_arrow {
             // Both operands are moved into the arrow function
             let scope_id = ctx.insert_scope_below_expression(
                 &logical_expr.left,
@@ -133,11 +130,18 @@ impl<'a> NullishCoalescingOperator {
             SymbolFlags::FunctionScopedVariable,
         );
 
+        // A temporary assignment would give an anonymous function or class the temp's name.
+        let left = if logical_expr.left.get_inner_expression().is_anonymous_function_definition() {
+            let zero = Expression::new_number_0(SPAN, ctx);
+            Expression::new_sequence_expression(SPAN, [zero, logical_expr.left], ctx)
+        } else {
+            logical_expr.left
+        };
         let assignment = Expression::new_assignment_expression(
             SPAN,
             AssignmentOperator::Assign,
             binding.create_write_target(ctx),
-            logical_expr.left,
+            left,
             ctx,
         );
         let mut new_expr = Self::create_conditional_expression(
@@ -149,7 +153,7 @@ impl<'a> NullishCoalescingOperator {
             ctx,
         );
 
-        if is_parent_formal_parameter {
+        if wrap_in_arrow {
             // Replace `function (a, x = a.b ?? c) {}` to `function (a, x = (() => a.b ?? c)() ){}`
             // so the temporary variable can be injected in correct scope
             let id = binding.create_binding_pattern(ctx);

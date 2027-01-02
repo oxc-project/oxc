@@ -7,8 +7,8 @@ import { isForgetEnabled_Fixtures } from "ReactForgetFeatureFlag";
 // @gating
 import * as React from "react";
 /**
-* Test that the correct `Foo` is printed
-*/
+ * Test that the correct `Foo` is printed
+ */
 let Foo = isForgetEnabled_Fixtures() ? () => {
 	const $ = _c(1);
 	let t0;

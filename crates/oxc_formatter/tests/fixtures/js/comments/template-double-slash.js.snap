@@ -1,0 +1,42 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// Text starting with a slash pair in a template is no comment
+// header
+const url = `${location.protocol}//host/api`; // base
+const n = `${proto}//host`.length;
+foo(`${proto}//host`, a); // call
+function f() {
+  // c
+  return `${proto}//host`; // d
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// Text starting with a slash pair in a template is no comment
+// header
+const url = `${location.protocol}//host/api`; // base
+const n = `${proto}//host`.length;
+foo(`${proto}//host`, a); // call
+function f() {
+  // c
+  return `${proto}//host`; // d
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// Text starting with a slash pair in a template is no comment
+// header
+const url = `${location.protocol}//host/api`; // base
+const n = `${proto}//host`.length;
+foo(`${proto}//host`, a); // call
+function f() {
+  // c
+  return `${proto}//host`; // d
+}
+
+===================== End =====================

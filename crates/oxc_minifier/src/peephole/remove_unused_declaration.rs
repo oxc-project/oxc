@@ -1,17 +1,83 @@
 use super::{PeepholeOptimizations, remove_unused_expression::ClassRemovability};
 use crate::{CompressOptionsUnused, TraverseCtx, traverse_context::redeclared_symbols};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{
     BoundNames,
     constant_evaluation::{DetermineValueType, ValueType},
 };
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{scope::ScopeFlags, symbol::SymbolId};
+
+struct ArgumentsFinder {
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for ArgumentsFinder {
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        self.found |= ident.name == "arguments";
+    }
+
+    // Arrows inherit arguments, but ordinary functions have their own binding.
+    fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+}
 
 impl<'a> PeepholeOptimizations {
     pub(super) fn can_remove_unused_declarators(ctx: &TraverseCtx<'a>) -> bool {
         ctx.options().unused != CompressOptionsUnused::Keep
             && !Self::is_script_root_scope(ctx)
             && !ctx.scoping().root_scope_flags().contains_direct_eval()
+    }
+
+    pub(super) fn remove_unused_rest_parameter(
+        params: &mut FormalParameters<'a>,
+        function_body: Option<&FunctionBody<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let Some(rest) = &params.rest else { return };
+        let BindingPattern::BindingIdentifier(id) = &rest.rest.argument else { return };
+        let frame = ctx.state.body_frames.last();
+        let flags = ctx.scoping().scope_flags(frame.scope_id);
+        if ctx.options().unused == CompressOptionsUnused::Keep
+            || flags.contains_direct_eval()
+            || !Self::symbol_is_unused_by_count(id.symbol_id(), ctx)
+        {
+            return;
+        }
+
+        // A simple parameter list in a sloppy function enables mapped arguments
+        // and changes arguments.callee, even when no positional parameters remain.
+        if let Some(body) = function_body
+            && !flags.is_strict_mode()
+            && params
+                .items
+                .iter()
+                .all(|p| p.pattern.is_binding_identifier() && p.initializer.is_none())
+        {
+            // Other code can inspect the active function via fn.arguments.
+            // Only allow bodies that cannot call out, even through a getter.
+            match body.statements.as_slice() {
+                [] => {}
+                [Statement::ReturnStatement(ret)] => match ret.argument.as_ref() {
+                    None
+                    | Some(Expression::ThisExpression(_) | Expression::FunctionExpression(_)) => {}
+                    Some(Expression::Identifier(id))
+                        if id.name != "arguments" && !ctx.is_global_reference(id) => {}
+                    Some(Expression::ArrowFunctionExpression(arrow)) => {
+                        let mut finder = ArgumentsFinder { found: false };
+                        finder.visit_arrow_function_expression(arrow);
+                        if finder.found {
+                            return;
+                        }
+                    }
+                    Some(expr) if expr.is_literal() => {}
+                    _ => return,
+                },
+                _ => return,
+            }
+        }
+
+        ctx.drop_rest_parameter(rest);
+        params.rest = None;
     }
 
     /// Count-based unusedness for declaration removal and IIFE folding. The
