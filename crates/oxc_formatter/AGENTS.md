@@ -127,8 +127,13 @@ the same code prints the same, whoever (or whatever) wrote it.
   The formatter adds these too, so a second pass cannot tell its own from the author's: no new default of this kind, only an option
 - A break read this way is printed again at the same place, and decides no layout but what it takes to print it:
   a blank line between the items of a list breaks the list.
-  An object too long for its line prints the same with or without it.
-  Violated by a member chain and by a single parameter ("Known issues")
+  An object too long for its line prints the same with or without it
+  - A layout the next pass gives up over such an object is not printed: it is tried, and rolled back if the object breaks in it
+    (`Group::trial`, for a member chain and a single parameter: DIVERGENCES.md#preserved-object-break-next-pass)
+  - One that fits on its line only with the layout around it broken still decides that layout, as in Prettier:
+    `a.b().c({ d })` splits the chain, and joins it with a break after the `{`
+  - So a narrower width can split a chain, join it (the object broken) and split it again.
+    Kept because formatted code has these shapes, not as an ideal: having fewer of them changes the output of formatted code
 - Between pass 1 and pass 2, a break outside this list is no reason to choose pass 1
 - A request for a more readable layout is met by a rule on the content first.
   An option keeping the author's breaks comes after: its output depends on who wrote the code, and it adds no break to code written on one line
@@ -413,11 +418,13 @@ The second pass is one, unless said otherwise.
   - `Boolean?.(a || b)` is laid out as `Boolean(a || b)`, which Prettier excludes on purpose (prettier/prettier#18087)
   - an instantiation expression has parens only where a binary operator needs them (`(make<T>) * y`, prettier/prettier#20351, prettier/prettier#20454)
   - an expression that breaks in a `test.each` table prints from column 0, as its cell is one raw text
-- A preserved object break decides the layout around it, so an object that does not fit is not a fixpoint (Prettier too):
-  - in the last call of a member chain, the chain splits on the first pass and joins on the second (oxc#27185, which holds the options)
-  - in the return type of a function with one parameter, the parameters do (oxc#26240)
-- A type predicate's object type is not a fixpoint: `function f(x: unknown): x is { ... } {}` breaks the parameters on the first pass
-  and rejoins them on the second (Prettier too); a plain return type (`): { ... } {}`) is stable
+- A preserved object break decides the layout around it, so an object that does not fit is not a fixpoint (Prettier too), where no trial covers it
+  (DIVERGENCES.md#preserved-object-break-next-pass):
+  - in the type arguments of a member chain's last call (`a.b().c<{ ... }>()`)
+  - in the type arguments of an assignment's value: broken ones keep it on the operator's line (`a = b<{ ... }>()`, `is_complex_type_arguments`)
+  - in what a type assertion casts (`<T>a({ ... })`), which prints in parens on the first pass
+  - in the last call of a member chain that hugs its last argument, in an argument before that one (`a.b().c({ ... }, x, { d })`)
+  - in a parameter's type of the function that is the last argument of a member chain's last call (`a.b().c((d: E & { ... }) => {})`)
 - Only a member expression superclass without type arguments moves `extends` to the next line (`should_group`, prettier#18325);
   any other breaks inside itself, so `class X extends a.B<T> {}` overflows when neither `a.B` nor `<T>` can break (Prettier too).
   Moving it always is worse: a superclass breaking inside anyway only gets indented deeper (`extends Modal<` + break + ... + `>` + break + `{`).

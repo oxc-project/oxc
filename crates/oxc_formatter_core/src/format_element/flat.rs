@@ -23,7 +23,7 @@ use super::{
     tag::{Group, Tag},
 };
 
-use super::tag::MODE_MASK;
+use super::tag::{MODE_MASK, OWN_MASK, STAYS_BROKEN};
 /// Expansion is propagated into this group and all groups in it.
 const COMPUTED: u32 = 1 << 2;
 /// The fields below are valid.
@@ -33,14 +33,15 @@ const LEAD_LINE: u32 = 1 << 5;
 const TRAIL_SPACE: u32 = 1 << 6;
 const TRAIL_LINE: u32 = 1 << 7;
 const NESTED_IDS: u32 = 1 << 8;
-/// (bit 9 is `HAS_TEXT` while summarizing)
+/// (bit 9 is `HAS_TEXT` while summarizing, and the group's own `STAYS_BROKEN` in a `Group`)
 const WIDTH_SHIFT: u32 = 10;
 const WIDTH_MAX: u32 = 0xFF;
 /// Number of elements up to the end tag, plus one. 0: not in one slice, or too long.
 const LEN_SHIFT: u32 = 18;
 const LEN_MAX: u32 = (1 << 14) - 1;
 // The fields do not overlap and fit in the `u32` of a `Group`: mode and flags (bits 0-9), width, length
-const _: () = assert!(MODE_MASK < COMPUTED && NESTED_IDS < 1 << 9 && 1 << 9 < 1 << WIDTH_SHIFT);
+const _: () =
+    assert!(MODE_MASK < COMPUTED && NESTED_IDS < STAYS_BROKEN && STAYS_BROKEN < 1 << WIDTH_SHIFT);
 const _: () = assert!(
     WIDTH_MAX >> 8 == 0 && WIDTH_SHIFT + 8 == LEN_SHIFT && LEN_MAX >> (32 - LEN_SHIFT) == 0
 );
@@ -423,9 +424,10 @@ impl<'a> Analyzer<'a> {
     fn expand(&mut self, from: usize) {
         for frame in self.frames.drain(from..) {
             if let FrameKind::Group(group) = frame.kind {
-                let mode = group.bits() & MODE_MASK;
-                let mode = if mode == 0 { super::tag::GroupMode::Propagated as u32 } else { mode };
-                group.set_bits(mode | COMPUTED);
+                let own = group.bits() & OWN_MASK;
+                let propagated = super::tag::GroupMode::Propagated as u32;
+                let own = if own & MODE_MASK == 0 { own | propagated } else { own };
+                group.set_bits(own | COMPUTED);
             }
         }
     }
@@ -593,7 +595,7 @@ impl<'a> Analyzer<'a> {
             FrameKind::Group(group) => {
                 // A group analyzed again, from another slice (a flushed line suffix), gets no length:
                 // it loses its summary, and is measured element by element from then on
-                group.set_bits((group.bits() & MODE_MASK) | inner.pack(len));
+                group.set_bits((group.bits() & OWN_MASK) | inner.pack(len));
                 flat.then_group(group, inner);
             }
             FrameKind::IfFlat | FrameKind::Variant => flat.then(inner),

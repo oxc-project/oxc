@@ -366,6 +366,12 @@ where
                                 GroupMode::Propagated => {
                                     w!(f, [token("expand: propagated,"), space()]);
                                 }
+                                GroupMode::Trial => {
+                                    w!(f, [token("expand: trial,"), space()]);
+                                }
+                            }
+                            if group.stays_broken() {
+                                w!(f, [token("stays_broken: true,"), space()]);
                             }
                         }
 

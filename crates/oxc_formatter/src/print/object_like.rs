@@ -104,8 +104,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ObjectLike<'a, '_> {
             write!(f, format_dangling_comments(self.span()).with_soft_block_indent());
         } else {
             let should_insert_space_around_brackets = f.options().bracket_spacing.value();
-            let should_expand = f.options().object_wrap == ObjectWrap::Preserve
-                && self.members_have_leading_newline(f);
+            let is_preserve = f.options().object_wrap == ObjectWrap::Preserve;
+            let should_expand = is_preserve && self.members_have_leading_newline(f);
 
             // If the object type is the type annotation of the only parameter in a function,
             // try to hug the parameter; we don't create a group and inline the contents here.
@@ -123,7 +123,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ObjectLike<'a, '_> {
             if should_hug {
                 write!(f, inner);
             } else {
-                write!(f, [group(&inner).should_expand(should_expand)]);
+                write!(f, [group(&inner).should_expand(should_expand).stays_broken(is_preserve)]);
             }
         }
 

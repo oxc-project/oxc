@@ -193,6 +193,9 @@ pub enum GroupMode {
 
     /// Expand mode has been propagated from an enclosing group to this group.
     Propagated = 2,
+
+    /// As [`GroupMode::Expand`], for a trial: see [`crate::builders::Group::trial`].
+    Trial = 3,
 }
 
 impl GroupMode {
@@ -203,27 +206,31 @@ impl GroupMode {
 
 /// The bits of a [`Group`] that hold its [`GroupMode`].
 pub(super) const MODE_MASK: u32 = 0b11;
+/// The bit of a [`Group`] for [`Group::stays_broken`].
+pub(super) const STAYS_BROKEN: u32 = 1 << 9;
+/// The bits of a [`Group`] that are not the printer's notes.
+pub(super) const OWN_MASK: u32 = MODE_MASK | STAYS_BROKEN;
 
 #[derive(Default)]
 pub struct Group {
     id: Option<GroupId>,
-    /// The mode (the low 2 bits) and what the printer notes about the group (`format_element/flat.rs`).
+    /// The mode (the low 2 bits), [`STAYS_BROKEN`] and what the printer notes about the group (`format_element/flat.rs`).
     bits: Cell<u32>,
 }
 
-/// Keeps the mode only, not the rest of the printer's notes: they describe the content after this start tag,
+/// Keeps the group's own bits only, not the printer's notes: they describe the content after this start tag,
 /// which a clone written into rewritten IR does not share.
 /// (A mode the analysis propagated stays, as it did when a pre-print walk propagated it.)
 impl Clone for Group {
     fn clone(&self) -> Self {
-        Self { id: self.id, bits: Cell::new(self.bits.get() & MODE_MASK) }
+        Self { id: self.id, bits: Cell::new(self.bits.get() & OWN_MASK) }
     }
 }
 
-/// By id and mode: the printer's notes are a cache.
+/// By id and own bits: the printer's notes are a cache.
 impl PartialEq for Group {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id && self.mode() == other.mode()
+        self.id == other.id && self.bits.get() & OWN_MASK == other.bits.get() & OWN_MASK
     }
 }
 
@@ -238,6 +245,7 @@ impl std::fmt::Debug for Group {
         f.debug_struct("Group")
             .field("id", &self.id)
             .field("mode", &Cell::new(self.mode()))
+            .field("stays_broken", &self.stays_broken())
             .finish()
     }
 }
@@ -255,8 +263,21 @@ impl Group {
 
     #[must_use]
     pub fn with_mode(mut self, mode: GroupMode) -> Self {
-        self.bits = Cell::new(mode as u32);
+        self.bits = Cell::new(self.bits.get() & STAYS_BROKEN | mode as u32);
         self
+    }
+
+    /// See [`crate::builders::Group::stays_broken`].
+    #[must_use]
+    pub(crate) fn with_stays_broken(self, stays_broken: bool) -> Self {
+        let bits = self.bits.get() & !STAYS_BROKEN;
+        self.bits.set(if stays_broken { bits | STAYS_BROKEN } else { bits });
+        self
+    }
+
+    #[inline]
+    pub(crate) fn stays_broken(&self) -> bool {
+        self.bits.get() & STAYS_BROKEN != 0
     }
 
     #[inline]
@@ -264,7 +285,8 @@ impl Group {
         match self.bits.get() & MODE_MASK {
             0 => GroupMode::Flat,
             1 => GroupMode::Expand,
-            _ => GroupMode::Propagated,
+            2 => GroupMode::Propagated,
+            _ => GroupMode::Trial,
         }
     }
 
@@ -274,7 +296,7 @@ impl Group {
     /// Not after the printer analyzed it: what it noted for the groups around it would go stale.
     pub fn expand(&self) {
         debug_assert!(
-            self.bits.get() & !MODE_MASK == 0,
+            self.bits.get() & !OWN_MASK == 0,
             "`Group::expand` after the printer analyzed the group"
         );
         if self.mode() == GroupMode::Flat {

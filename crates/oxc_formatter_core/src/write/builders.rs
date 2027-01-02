@@ -987,39 +987,54 @@ impl<C> std::fmt::Debug for BlockIndent<'_, '_, C> {
 /// Creates a logical `Group` around the content.
 #[inline]
 pub fn group<'ast, C>(content: &impl Format<'ast, C>) -> Group<'_, 'ast, C> {
-    Group { content: Argument::new(content), group_id: None, should_expand: false }
+    Group { content: Argument::new(content), tag: tag::Group::new() }
 }
 
-#[derive(Copy, Clone)]
+#[derive(Clone)]
 pub struct Group<'fmt, 'ast, C> {
     content: Argument<'fmt, 'ast, C>,
-    #[expect(clippy::struct_field_names)] // Keep the name the same as it is in the original source
-    group_id: Option<GroupId>,
-    should_expand: bool,
+    tag: tag::Group,
 }
 
 impl<C> Group<'_, '_, C> {
     #[must_use]
     pub fn with_group_id(mut self, group_id: Option<GroupId>) -> Self {
-        self.group_id = group_id;
+        self.tag = self.tag.with_id(group_id);
         self
     }
 
     /// Changes the [PrintMode] of the group from `Flat` to `Expanded`.
     #[must_use]
     pub fn should_expand(mut self, should_expand: bool) -> Self {
-        self.should_expand = should_expand;
+        self.tag =
+            self.tag.with_mode(if should_expand { GroupMode::Expand } else { GroupMode::Flat });
+        self
+    }
+
+    /// Marks a group that prints expanded on the next pass once it does on this one,
+    /// as the line break it prints is read back from the source.
+    #[must_use]
+    pub fn stays_broken(mut self, stays_broken: bool) -> Self {
+        self.tag = self.tag.with_stays_broken(stays_broken);
+        self
+    }
+
+    /// Expands the group, and makes the [`BestFitting`] variant that is this group a trial:
+    /// it is printed instead of measured, and rolled back for the next variant
+    /// if a group that [`Self::stays_broken`] breaks in it, as the next pass would give this layout up.
+    ///
+    /// A nested trial given up gives up the one around it too, without its other variants: they would break the group again,
+    /// and printing them per level would be exponential.
+    #[must_use]
+    pub fn trial(mut self) -> Self {
+        self.tag = self.tag.with_mode(GroupMode::Trial);
         self
     }
 }
 
 impl<'ast, C> Format<'ast, C> for Group<'_, 'ast, C> {
     fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
-        let mode = if self.should_expand { GroupMode::Expand } else { GroupMode::Flat };
-
-        f.write_element(FormatElement::Tag(StartGroup(
-            tag::Group::new().with_id(self.group_id).with_mode(mode),
-        )));
+        f.write_element(FormatElement::Tag(StartGroup(self.tag.clone())));
 
         Arguments::from(&self.content).fmt(f);
 
@@ -1030,8 +1045,7 @@ impl<'ast, C> Format<'ast, C> for Group<'_, 'ast, C> {
 impl<C> std::fmt::Debug for Group<'_, '_, C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GroupElements")
-            .field("group_id", &self.group_id)
-            .field("should_expand", &self.should_expand)
+            .field("tag", &self.tag)
             .field("content", &"{{content}}")
             .finish()
     }

@@ -7,7 +7,7 @@ use std::iter;
 use unicode_width::UnicodeWidthStr;
 
 use oxc_ast::ast::*;
-use oxc_formatter_core::Format;
+use oxc_formatter_core::{Format, FormatElement};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     best_fitting,
     formatter::{JsFormatter, prelude::*},
     parentheses::NeedsParentheses,
-    print::semicolon::kept_parens_content_end,
+    print::{broken_arguments, semicolon::kept_parens_content_end},
     utils::{
         is_long_curried_call,
         member_chain::{
@@ -128,27 +128,13 @@ impl<'a, 'b> MemberChain<'a, 'b> {
         }
     }
 
-    /// It tells if the groups should break on multiple lines
+    /// It tells if the groups should break on multiple lines, whether the last one breaks or not
     fn groups_should_break(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        let mut call_expressions = self
-            .members()
-            .filter_map(|member| match member {
-                ChainMember::CallExpression { expression, .. } => Some(expression),
-                _ => None,
-            })
-            .peekable();
-
         let mut calls_count = 0;
-        let mut has_function_like_argument = false;
         let mut has_complex_args = false;
 
-        while let Some(call) = call_expressions.next() {
+        for call in self.call_expressions() {
             calls_count += 1;
-
-            if call_expressions.peek().is_some() {
-                has_function_like_argument =
-                    has_function_like_argument || has_arrow_or_function_expression_arg(call);
-            }
 
             has_complex_args = has_complex_args || !has_simple_arguments(call);
 
@@ -161,19 +147,21 @@ impl<'a, 'b> MemberChain<'a, 'b> {
             return true;
         }
 
-        if self.last_call_breaks(f) && has_function_like_argument {
-            return true;
-        }
-
         self.tail.any_except_last_will_break(f)
     }
 
-    /// Whether the chain ends with a call and the last group will break.
-    fn last_call_breaks(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        let last_group = self.last_group();
+    /// With one, a last call that breaks splits the chain.
+    fn has_function_like_argument_before_last_call(&self) -> bool {
+        // The root is the last call
+        self.call_expressions()
+            .any(|call| call.span != self.root.span && has_arrow_or_function_expression_arg(call))
+    }
 
-        matches!(last_group.members().last(), Some(ChainMember::CallExpression { .. }))
-            && last_group.will_break(f)
+    fn call_expressions(&self) -> impl Iterator<Item = &'b AstNode<'b, 'a, CallExpression<'a>>> {
+        self.members().filter_map(|member| match member {
+            ChainMember::CallExpression { expression, .. } => Some(*expression),
+            _ => None,
+        })
     }
 
     fn last_group(&self) -> &MemberChainGroup<'a, 'b> {
@@ -247,13 +235,44 @@ impl<'a> Format<'a, JsFormatContext<'a>> for MemberChain<'a, '_> {
         let format_content = format_with(|f| {
             if has_comment || has_new_line_or_comment_between || self.groups_should_break(f) {
                 write!(f, [group(&format_expanded)]);
-            } else {
-                if self.last_group().will_break(f) {
-                    write!(f, [expand_parent()]);
-                }
-
-                write!(f, [best_fitting!(format_one_line, format_expanded)]);
+                return;
             }
+
+            let last_group = self.last_group();
+            let last_group_breaks = last_group.will_break(f);
+            if self.has_function_like_argument_before_last_call() {
+                if last_group_breaks {
+                    write!(f, [group(&format_expanded)]);
+                    return;
+                }
+            } else if last_group_breaks {
+                write!(f, [expand_parent()]);
+            } else if let Some(FormatElement::Interned(last_group)) = last_group.formatted()
+                && last_group.may_stay_broken()
+                && let Some((index, broken)) = broken_arguments(&last_group, f)
+            {
+                // An object that breaks is broken in the source for the next pass, which takes the branch above.
+                // Print what it settles on (oxc#27185): split if no object breaks then, else on one line up to the object.
+                // One that breaks before the last group does not fit on that line either: split too, as the next pass does
+                let format_one_line_up_to_object = format_with(|f| {
+                    f.join().entries(iter::once(&self.head).chain(self.tail.iter_except_last()));
+                    f.write_elements(last_group[..index].iter().cloned());
+                    f.write_element(broken.clone());
+                    f.write_elements(last_group[index + 1..].iter().cloned());
+                });
+                write!(
+                    f,
+                    [best_fitting!(
+                        format_one_line,
+                        group(&format_expanded).trial(),
+                        format_one_line_up_to_object,
+                        format_expanded
+                    )]
+                );
+                return;
+            }
+
+            write!(f, [best_fitting!(format_one_line, format_expanded)]);
         });
 
         write!(f, [labelled(LabelId::of(JsLabels::MemberChain), &format_content)]);

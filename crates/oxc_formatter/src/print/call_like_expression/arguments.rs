@@ -1,6 +1,6 @@
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, Tag, format_element};
+use oxc_formatter_core::{FormatElement, GroupMode, Tag, format_element};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -660,6 +660,46 @@ fn can_group_arrow_function_expression_argument(
         // A cast-wrapped body has no shape (see `is_cast_target`)
         shape_can_group && !is_cast_target(expr.span(), f)
     })
+}
+
+/// The element of `call`, a printed call, to replace for how it prints once something in its arguments has a forced break,
+/// and its replacement. `None` if it does not end with the arguments.
+///
+/// NOTE: Follows what the arguments print as: a group, or the variants of [`write_grouped_arguments`].
+pub fn broken_arguments<'a>(
+    call: &[FormatElement<'a>],
+    f: &JsFormatter<'_, 'a>,
+) -> Option<(usize, FormatElement<'a>)> {
+    match call.last()? {
+        // Without the variant having all of them on one line
+        FormatElement::BestFitting(best_fitting)
+            if let [_, middle, most_expanded] = best_fitting.variants() =>
+        {
+            let variants = ArenaVec::from_array_in([*middle, *most_expanded], f);
+            // SAFETY: Two variants
+            let best_fitting =
+                unsafe { format_element::BestFittingElement::from_vec_unchecked(variants) };
+            Some((call.len() - 1, FormatElement::BestFitting(best_fitting)))
+        }
+        FormatElement::Tag(Tag::EndGroup) => {
+            let mut depth = 0;
+            call.iter().enumerate().rev().find_map(|(index, element)| match element {
+                FormatElement::Tag(Tag::EndGroup) => {
+                    depth += 1;
+                    None
+                }
+                FormatElement::Tag(Tag::StartGroup(group)) => {
+                    depth -= 1;
+                    (depth == 0).then(|| {
+                        let group = group.clone().with_mode(GroupMode::Expand);
+                        (index, FormatElement::Tag(Tag::StartGroup(group)))
+                    })
+                }
+                _ => None,
+            })
+        }
+        _ => None,
+    }
 }
 
 fn write_grouped_arguments<'a>(

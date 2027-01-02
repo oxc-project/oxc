@@ -93,6 +93,7 @@ impl Drop for ScratchBuffer<'_> {
 ///
 /// * Removes [`lines`](FormatElement::Line) with the mode [`Soft`](LineMode::Soft).
 /// * Replaces [`lines`](FormatElement::Line) with the mode [`Soft`](LineMode::SoftOrSpace) with a [`Space`](FormatElement::Space)
+/// * Unmarks the groups that stay broken: with no line left to break, none is read back
 pub struct SoftLines<'ast> {
     /// Caches the interned elements after the soft line breaks have been removed.
     ///
@@ -181,6 +182,9 @@ impl<'ast> SoftLines<'ast> {
                     self.write_cleaned(element.clone(), out, allocator);
                 }
             }
+            FormatElement::Tag(Tag::StartGroup(group)) => {
+                out.push(FormatElement::Tag(Tag::StartGroup(group.with_stays_broken(false))));
+            }
             element => out.push(element),
         }
     }
@@ -196,11 +200,14 @@ fn clean_interned<'ast>(
     if let Some(cleaned) = interned_cache.get(&interned) {
         cleaned.clone()
     } else {
-        // Find the first soft line break element, interned element, or conditional expanded
-        // content that must be changed.
+        // Find the first soft line break element, interned element, conditional expanded
+        // content, or marked group that must be changed.
         let result = interned.iter().enumerate().find_map(|(index, element)| match element {
+            FormatElement::Tag(Tag::StartGroup(group)) if !group.stays_broken() => None,
             FormatElement::Line(LineMode::Soft | LineMode::SoftOrSpace)
-            | FormatElement::Tag(Tag::StartConditionalContent(_) | Tag::EndConditionalContent)
+            | FormatElement::Tag(
+                Tag::StartGroup(_) | Tag::StartConditionalContent(_) | Tag::EndConditionalContent,
+            )
             | FormatElement::BestFitting(_) => {
                 let cleaned = ArenaVec::from_iter_in(interned[..index].iter().cloned(), &allocator);
                 Some((cleaned, &interned[index..]))
@@ -298,6 +305,10 @@ fn push_cleaned_element<'ast>(
                     allocator,
                 );
             }
+        }
+        FormatElement::Tag(Tag::StartGroup(group)) => {
+            let group = group.clone().with_stays_broken(false);
+            cleaned.push(FormatElement::Tag(Tag::StartGroup(group)));
         }
         element => cleaned.push(element.clone()),
     }

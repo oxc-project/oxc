@@ -108,14 +108,11 @@ impl<'a, 'b> TailChainGroups<'a, 'b> {
 
     /// Test if any group except the last group [break](FormatElements::will_break).
     pub(super) fn any_except_last_will_break(&self, f: &JsFormatter<'_, 'a>) -> bool {
-        let count = self.groups.len().saturating_sub(1);
-        for group in self.groups.iter().take(count) {
-            if group.will_break(f) {
-                return true;
-            }
-        }
+        self.iter_except_last().any(|group| group.will_break(f))
+    }
 
-        false
+    pub(super) fn iter_except_last(&self) -> impl Iterator<Item = &MemberChainGroup<'a, 'b>> {
+        self.groups.iter().take(self.groups.len().saturating_sub(1))
     }
 
     /// Returns an iterator over all members
@@ -173,6 +170,11 @@ impl<'a, 'b> MemberChainGroup<'a, 'b> {
 
             *cell = interned;
         }
+    }
+
+    /// The formatted result of this group, once [`Self::inspect`] was called.
+    pub(super) fn formatted(&self) -> Option<FormatElement<'a>> {
+        self.formatted.borrow().clone()
     }
 
     /// Tests if the formatted result of this group results in a [break](FormatElements::will_break).

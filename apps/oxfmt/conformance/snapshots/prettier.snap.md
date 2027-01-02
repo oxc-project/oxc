@@ -4,7 +4,7 @@
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | javascript | 883/999 | 88.39% | 22 | 38 | 53 | 1 |  | 2 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
-| typescript | 548/604 | 90.73% |  | 20 | 25 |  | 7 | 4 |
+| typescript | 547/604 | 90.56% |  | 21 | 25 |  | 7 | 4 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
 | json | 169/169 | 100.00% |  |  |  |  |  |  |
 | json5 | 172/172 | 100.00% |  |  |  |  |  |  |
@@ -344,6 +344,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
 - externals/prettier/typescript/keyword-types/keyword-types-with-parens-comments.ts (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#type-own-line-comment
+- externals/prettier/typescript/method-chain/object/issue-17239.ts (💥✨, 50.00%)
+  - crates/oxc_formatter/DIVERGENCES.md#preserved-object-break-next-pass
 - externals/prettier/typescript/prettier-ignore/issue-14238.ts (💥, 0.00%)
   - crates/oxc_formatter/DIVERGENCES.md#left-edge-paren-comment
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts (💥, 89.39%)
@@ -387,10 +389,6 @@
 - externals/prettier/typescript/union/union-parens.ts (💥, 97.67%)
   - crates/oxc_formatter/DIVERGENCES.md#type-alias-trailing-comment-move
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
-
-### Not idempotent
-
-- externals/prettier/typescript/method-chain/object/issue-17239.ts
 
 ## css
 

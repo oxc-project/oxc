@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     ast_nodes::AstNode,
-    format_args,
+    best_fitting, format_args,
     formatter::prelude::*,
     print::semicolon::OptionalSemicolon,
     utils::{
@@ -15,6 +15,7 @@ use crate::{
             FormatNodeWithoutTrailingComments, format_content_hiding_comments_after,
         },
         statement_body::{FormatBeforeOpener, write_head_body_separator},
+        typescript::is_object_like_type,
     },
     write,
 };
@@ -94,24 +95,17 @@ impl<'a, 'b> FormatFunction<'a, 'b> {
             [group(&format_with(|f| {
                 let params = &self.params;
                 // Inspect early, in case the `return_type` is formatted before `parameters`
-                // in `should_group_function_parameters`.
+                // in `ParametersLayout::new`.
                 format_parameters.inspect(f);
 
-                let group_parameters = should_group_function_parameters(
+                ParametersLayout::new(
                     self.type_parameters.as_deref(),
                     params.parameters_count() + usize::from(self.this_param.is_some()),
                     self.return_type.as_deref(),
                     &format_return_type,
                     f,
-                );
-
-                if group_parameters {
-                    write!(f, [group(&format_parameters)]);
-                } else {
-                    write!(f, [format_parameters]);
-                }
-
-                write!(f, [format_return_type]);
+                )
+                .write(&format_parameters, &format_return_type, f);
             }))]
         );
 
@@ -145,36 +139,96 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, FunctionBody<'a>> {
     }
 }
 
-/// Returns `true` if the function parameters should be grouped.
-/// Grouping the parameters has the effect that the return type will break first.
-pub fn should_group_function_parameters<'a>(
-    type_parameters: Option<&TSTypeParameterDeclaration<'a>>,
-    parameter_count: usize,
-    return_type: Option<&TSTypeAnnotation<'a>>,
-    formatted_return_type: &Memoized<'a, impl Format<'a, JsFormatContext<'a>>, JsFormatContext<'a>>,
-    f: &mut JsFormatter<'_, 'a>,
-) -> bool {
-    if let Some(type_parameters) = type_parameters {
-        match type_parameters.params.len() {
-            0 => {} // fall through
-            1 => {
-                let first = type_parameters.params.iter().next().unwrap();
-                if first.constraint.is_some() || first.default.is_some() {
-                    return false;
-                }
+pub enum ParametersLayout {
+    Plain,
+    /// Grouping the parameters has the effect that the return type will break first.
+    Grouped {
+        should_expand: bool,
+    },
+    /// See [`write_parameters_broken_unless_object_breaks`].
+    BrokenUnlessObjectBreaks,
+}
+
+impl ParametersLayout {
+    /// The parameters have to be inspected before, in case the return type is formatted here: each claims its comments.
+    pub fn new<'a>(
+        type_parameters: Option<&TSTypeParameterDeclaration<'a>>,
+        parameter_count: usize,
+        return_type: Option<&TSTypeAnnotation<'a>>,
+        formatted_return_type: &Memoized<
+            'a,
+            impl Format<'a, JsFormatContext<'a>>,
+            JsFormatContext<'a>,
+        >,
+        f: &mut JsFormatter<'_, 'a>,
+    ) -> Self {
+        let has_simple_type_parameters =
+            type_parameters.is_none_or(|type_parameters| match &type_parameters.params[..] {
+                [] => true,
+                [only] => only.constraint.is_none() && only.default.is_none(),
+                _ => false,
+            });
+        let return_type = match return_type {
+            Some(return_type) if parameter_count == 1 && has_simple_type_parameters => {
+                &return_type.type_annotation
             }
-            _ => return false,
+            _ => return Self::Plain,
+        };
+
+        if is_object_like_type(return_type) {
+            return Self::Grouped { should_expand: false };
+        }
+
+        let formatted_return_type = formatted_return_type.inspect(f);
+        if formatted_return_type.will_break() {
+            Self::Grouped { should_expand: false }
+        } else if formatted_return_type.may_stay_broken() {
+            Self::BrokenUnlessObjectBreaks
+        } else {
+            Self::Plain
         }
     }
 
-    let return_type = match return_type {
-        Some(return_type) => &return_type.type_annotation,
-        None => return false,
-    };
+    pub fn write<'a>(
+        self,
+        parameters: &impl Format<'a, JsFormatContext<'a>>,
+        return_type: &impl Format<'a, JsFormatContext<'a>>,
+        f: &mut JsFormatter<'_, 'a>,
+    ) {
+        match self {
+            Self::Plain => write!(f, [parameters, return_type]),
+            Self::Grouped { should_expand } => {
+                write!(f, [group(parameters).should_expand(should_expand), return_type]);
+            }
+            Self::BrokenUnlessObjectBreaks => {
+                write_parameters_broken_unless_object_breaks(parameters, return_type, f);
+            }
+        }
+    }
+}
 
-    parameter_count == 1
-        && (matches!(return_type, TSType::TSTypeLiteral(_) | TSType::TSMappedType(_))
-            || formatted_return_type.inspect(f).will_break())
+/// An object that breaks in the return type is broken in the source for the next pass, which groups the parameters then.
+/// Prints what it settles on (oxc#26240): the parameters broken only if no object breaks then.
+#[cold]
+fn write_parameters_broken_unless_object_breaks<'a>(
+    parameters: &dyn Format<'a, JsFormatContext<'a>>,
+    return_type: &dyn Format<'a, JsFormatContext<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let parameters = parameters.memoized();
+    if parameters.inspect(f).will_break() {
+        // Broken in either layout
+        write!(f, [parameters, return_type]);
+        return;
+    }
+    write!(
+        f,
+        [best_fitting!(
+            format_args!(parameters, return_type),
+            group(&format_args!(group(&parameters).should_expand(true), return_type)).trial(),
+            format_args!(group(&parameters), return_type)
+        )]
+    );
 }
 
 /// A wrapper that formats content and caches the result based on the given cache mode.

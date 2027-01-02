@@ -18,9 +18,7 @@ use crate::{
     parentheses::NeedsParentheses,
     print::{
         block_statement::is_empty_block,
-        function::{
-            function_content_end, function_signature_end, should_group_function_parameters,
-        },
+        function::{ParametersLayout, function_content_end, function_signature_end},
         semicolon::{
             OptionalSemicolon, right_edge_leaf_end, trailing_comments_to_move_behind_semicolon,
         },
@@ -754,26 +752,22 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
             .memoized();
 
         // Inspect early, in case the `return_type` is formatted before `parameters`
-        // in `should_group_function_parameters`.
+        // in `ParametersLayout::new`.
         format_parameters.inspect(f);
 
-        let should_break_parameters = should_break_function_parameters(params);
-        let should_group_parameters = should_break_parameters
-            || should_group_function_parameters(
+        let layout = if should_break_function_parameters(params) {
+            ParametersLayout::Grouped { should_expand: true }
+        } else {
+            ParametersLayout::new(
                 type_parameters.as_ref().map(AsRef::as_ref),
                 params.parameters_count() + usize::from(this_param.is_some()),
                 return_type.as_ref().map(AsRef::as_ref),
                 &format_return_type,
                 f,
-            );
+            )
+        };
 
-        if should_group_parameters {
-            write!(f, [group(&format_parameters).should_expand(should_break_parameters)]);
-        } else {
-            write!(f, [format_parameters]);
-        }
-
-        write!(f, [format_return_type]);
+        layout.write(&format_parameters, &format_return_type, f);
     }))
     .fmt(f);
 }

@@ -108,6 +108,15 @@ impl FormatElements for [FormatElement<'_>] {
         false
     }
 
+    fn may_stay_broken(&self) -> bool {
+        self.iter().any(|element| match element {
+            FormatElement::Tag(Tag::StartGroup(group)) => group.stays_broken(),
+            FormatElement::Interned(interned) => interned.may_stay_broken(),
+            FormatElement::BestFitting(best_fitting) => best_fitting.most_flat().may_stay_broken(),
+            _ => false,
+        })
+    }
+
     fn may_directly_break(&self) -> bool {
         use Tag::{EndLineSuffix, StartLineSuffix};
         let mut ignore_depth = 0usize;

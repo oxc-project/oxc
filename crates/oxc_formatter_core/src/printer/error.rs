@@ -88,6 +88,8 @@ impl std::fmt::Display for InvalidDocumentError {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum PrintError {
     InvalidDocument(InvalidDocumentError),
+    /// Unwinds to the trial it gives up (see [`crate::builders::Group::trial`]), never leaves the printer.
+    TrialGivenUp,
 }
 
 impl Error for PrintError {}
@@ -98,6 +100,7 @@ impl std::fmt::Display for PrintError {
             PrintError::InvalidDocument(inner) => {
                 std::write!(f, "Invalid document: {inner}")
             }
+            PrintError::TrialGivenUp => f.write_str("Trial given up"),
         }
     }
 }
