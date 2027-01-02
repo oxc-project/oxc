@@ -510,8 +510,8 @@ impl<'a> Source<'a> {
     //   and shared by all consumers.
     // - The helpers are `#[inline(never)]`, to prevent fat LTO from re-inlining the parser body
     //   across the rlib boundary, which would defeat the purpose.
-    // - The dispatch branches on the `ParserConfig::IS_*` associated consts. After
-    //   monomorphization these are constants, so rustc's mono item collector only visits the
+    // - The dispatch branches on `const` blocks reading `ParserConfig::__OXC_PARSER_BUILT_IN_CONFIG`.
+    //   After monomorphization these are constants, so rustc's mono item collector only visits the
     //   taken branch. (A runtime check such as `Any::is` would be folded by LLVM too, but only
     //   after the collector had already instantiated the generic fallback branch, i.e. the whole
     //   parser, in every consuming crate.)
@@ -524,19 +524,19 @@ impl<'a> Source<'a> {
         options: ParseOptions,
         config: C,
     ) -> ParserReturn<'a> {
-        if C::IS_NO_TOKENS {
+        if const { C::__OXC_PARSER_BUILT_IN_CONFIG.is_no_tokens() } {
             #[inline(never)]
             fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, NoTokensParserConfig)
             }
             parse(source, options)
-        } else if C::IS_TOKENS {
+        } else if const { C::__OXC_PARSER_BUILT_IN_CONFIG.is_tokens() } {
             #[inline(never)]
             fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, TokensParserConfig)
             }
             parse(source, options)
-        } else if C::IS_RUNTIME {
+        } else if const { C::__OXC_PARSER_BUILT_IN_CONFIG.is_runtime() } {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -547,7 +547,7 @@ impl<'a> Source<'a> {
             }
             let config_any: &dyn Any = &config;
             let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() else {
-                unreachable!("only `RuntimeParserConfig` sets `IS_RUNTIME`");
+                unreachable!("only `RuntimeParserConfig` is marked as the runtime config");
             };
             parse(source, options, config)
         } else {
@@ -756,14 +756,14 @@ impl<'a> Source<'a> {
     /// [`Source::parse_expression_with_config`] and [`Parser::parse_expression`] both call this.
     //
     // # Implementation note
-    // Dispatches on `ParserConfig::IS_*`, same as `parse_valid_source` does.
+    // Dispatches on `ParserConfig::__OXC_PARSER_BUILT_IN_CONFIG`, same as `parse_valid_source` does.
     #[inline]
     fn parse_expression_valid_source<C: ParserConfig>(
         source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
     ) -> Result<Expression<'a>, Diagnostics> {
-        if C::IS_NO_TOKENS {
+        if const { C::__OXC_PARSER_BUILT_IN_CONFIG.is_no_tokens() } {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -772,7 +772,7 @@ impl<'a> Source<'a> {
                 ParserImpl::parse_expression(source, options, NoTokensParserConfig, None)
             }
             parse(source, options)
-        } else if C::IS_TOKENS {
+        } else if const { C::__OXC_PARSER_BUILT_IN_CONFIG.is_tokens() } {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -781,7 +781,7 @@ impl<'a> Source<'a> {
                 ParserImpl::parse_expression(source, options, TokensParserConfig, None)
             }
             parse(source, options)
-        } else if C::IS_RUNTIME {
+        } else if const { C::__OXC_PARSER_BUILT_IN_CONFIG.is_runtime() } {
             #[inline(never)]
             fn parse(
                 source: ValidSource<'_>,
@@ -792,7 +792,7 @@ impl<'a> Source<'a> {
             }
             let config_any: &dyn Any = &config;
             let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() else {
-                unreachable!("only `RuntimeParserConfig` sets `IS_RUNTIME`");
+                unreachable!("only `RuntimeParserConfig` is marked as the runtime config");
             };
             parse(source, options, config)
         } else {
@@ -1252,6 +1252,7 @@ mod test {
     use oxc_span::GetSpan;
 
     use super::*;
+    use crate::config::TokensLexerConfig;
 
     #[test]
     fn parse_program_smoke_test() {
@@ -1833,6 +1834,43 @@ mod test {
         let source = Source::from_str(source_text, SourceType::mjs(), &allocator);
         let ret = source.parse_with_config(ParseOptions::default(), TokensParserConfig);
         assert_eq!(ret.tokens.len(), 7);
+    }
+
+    /// Custom configs use their own `lexer_config`, and their traits' consts don't clash with
+    /// `ParserConfig`'s.
+    #[test]
+    fn custom_config() {
+        trait AppConfig {
+            const IS_RUNTIME: bool;
+        }
+
+        #[derive(Default)]
+        struct CustomConfig;
+
+        impl ParserConfig for CustomConfig {
+            type LexerConfig = TokensLexerConfig;
+
+            fn lexer_config(&self) -> TokensLexerConfig {
+                TokensLexerConfig
+            }
+        }
+
+        impl AppConfig for CustomConfig {
+            const IS_RUNTIME: bool = true;
+        }
+
+        fn parse<C: ParserConfig + AppConfig>(config: C) -> usize {
+            assert!(C::IS_RUNTIME);
+            let allocator = Allocator::default();
+            let source = Source::from_str("let x = (1);", SourceType::mjs(), &allocator);
+            source.parse_with_config(ParseOptions::default(), config).tokens.len()
+        }
+
+        assert_eq!(parse(CustomConfig), 7);
+
+        let allocator = Allocator::default();
+        let source = Source::from_str("(1 + 2)", SourceType::mjs(), &allocator);
+        assert!(source.parse_expression_with_config(ParseOptions::default(), CustomConfig).is_ok());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // All methods are `#[inline(always)]` to ensure compiler removes dead code resulting from static values
 #![expect(clippy::inline_always)]
 
-use std::ops::Index;
+use std::{marker::PhantomData, ops::Index};
 
 use crate::lexer::{ByteHandler, ByteHandlers, byte_handler_tables};
 
@@ -45,21 +45,54 @@ pub trait ParserConfig: Default + 'static {
     /// Get [`LexerConfig`] for this [`ParserConfig`].
     fn lexer_config(&self) -> Self::LexerConfig;
 
-    /// `true` only for [`NoTokensParserConfig`].
+    /// Which built-in config this is, if any. Not public API. Custom configs cannot set this.
     ///
-    /// These flags let the parser's entry points select a non-generic parser instance with
+    /// This lets the parser's entry points select a non-generic parser instance with
     /// a *constant* condition. Unlike a runtime `Any` check, a constant condition lets rustc
     /// skip the generic fallback branch entirely when collecting monomorphizations, so crates
     /// using a built-in config do not instantiate (and then optimize away) the whole parser.
-    /// Custom configs must leave these as `false`.
+    ///
+    /// The name is deliberately long, to avoid clashing with consts of downstream traits.
     #[doc(hidden)]
-    const IS_NO_TOKENS: bool = false;
-    /// `true` only for [`TokensParserConfig`]. See [`ParserConfig::IS_NO_TOKENS`].
-    #[doc(hidden)]
-    const IS_TOKENS: bool = false;
-    /// `true` only for [`RuntimeParserConfig`]. See [`ParserConfig::IS_NO_TOKENS`].
-    #[doc(hidden)]
-    const IS_RUNTIME: bool = false;
+    const __OXC_PARSER_BUILT_IN_CONFIG: BuiltInConfig<Self> = BuiltInConfig::new(None);
+}
+
+/// Value of [`ParserConfig::__OXC_PARSER_BUILT_IN_CONFIG`].
+///
+/// Only this module can construct one. It is generic over the config it describes,
+/// so a custom config cannot copy the value from a built-in config either.
+#[doc(hidden)]
+pub struct BuiltInConfig<C> {
+    kind: Option<BuiltInConfigKind>,
+    _config: PhantomData<fn() -> C>,
+}
+
+#[derive(Clone, Copy)]
+enum BuiltInConfigKind {
+    NoTokens,
+    Tokens,
+    Runtime,
+}
+
+impl<C> BuiltInConfig<C> {
+    const fn new(kind: Option<BuiltInConfigKind>) -> Self {
+        Self { kind, _config: PhantomData }
+    }
+
+    /// `true` only for [`NoTokensParserConfig`].
+    pub(crate) const fn is_no_tokens(&self) -> bool {
+        matches!(self.kind, Some(BuiltInConfigKind::NoTokens))
+    }
+
+    /// `true` only for [`TokensParserConfig`].
+    pub(crate) const fn is_tokens(&self) -> bool {
+        matches!(self.kind, Some(BuiltInConfigKind::Tokens))
+    }
+
+    /// `true` only for [`RuntimeParserConfig`].
+    pub(crate) const fn is_runtime(&self) -> bool {
+        matches!(self.kind, Some(BuiltInConfigKind::Runtime))
+    }
 }
 
 /// Parser config for parsing without tokens (default).
@@ -71,7 +104,8 @@ pub struct NoTokensParserConfig;
 impl ParserConfig for NoTokensParserConfig {
     type LexerConfig = NoTokensLexerConfig;
 
-    const IS_NO_TOKENS: bool = true;
+    const __OXC_PARSER_BUILT_IN_CONFIG: BuiltInConfig<Self> =
+        BuiltInConfig::new(Some(BuiltInConfigKind::NoTokens));
 
     #[inline(always)]
     fn lexer_config(&self) -> NoTokensLexerConfig {
@@ -88,7 +122,8 @@ pub struct TokensParserConfig;
 impl ParserConfig for TokensParserConfig {
     type LexerConfig = TokensLexerConfig;
 
-    const IS_TOKENS: bool = true;
+    const __OXC_PARSER_BUILT_IN_CONFIG: BuiltInConfig<Self> =
+        BuiltInConfig::new(Some(BuiltInConfigKind::Tokens));
 
     #[inline(always)]
     fn lexer_config(&self) -> TokensLexerConfig {
@@ -115,7 +150,8 @@ impl RuntimeParserConfig {
 impl ParserConfig for RuntimeParserConfig {
     type LexerConfig = RuntimeLexerConfig;
 
-    const IS_RUNTIME: bool = true;
+    const __OXC_PARSER_BUILT_IN_CONFIG: BuiltInConfig<Self> =
+        BuiltInConfig::new(Some(BuiltInConfigKind::Runtime));
 
     #[inline(always)]
     fn lexer_config(&self) -> RuntimeLexerConfig {
