@@ -511,3 +511,172 @@ source: crates/oxc_linter/src/tester.rs
    ·                          ────
    ╰────
   help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) !== -1
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) != -1
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) > -1
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) >= 0
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) === -1
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) == -1
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:33]
+ 1 │ const re = /a/; const bar = foo.search(re) < 0
+   ·                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (foo.search(/re/) !== -1) {}
+   ·         ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:11]
+ 1 │ if ((foo).search(/re/) !== -1) {}
+   ·           ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:10]
+ 1 │ if ((foo.search(/re/)) === -1) {}
+   ·          ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (foo.search(/re/) /* keep */ !== -1) {}
+   ·         ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:49]
+ 1 │ const pattern = /a/; function run() { return"a".search(pattern) !== -1; }
+   ·                                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:1:49]
+ 1 │ const pattern = /a/; function run() { return"a".search(pattern) === -1; }
+   ·                                                 ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#search()` when checking for existence.
+   ╭─[prefer_regexp_test.tsx:2:5]
+ 1 │ a
+ 2 │ foo.search(/b/) >= 0;
+   ·     ──────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (uri.match(/unicorn/).length) {}
+   ·         ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (uri.match(/unicorn/).length > 0) {}
+   ·         ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:17]
+ 1 │ if (Boolean(uri.match(/unicorn/).length)) {}
+   ·                 ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (uri.match(/unicorn/)?.length) {}
+   ·         ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (uri.match(/unicorn/)?.length > 0) {}
+   ·         ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:9]
+ 1 │ if (uri.match(/unicorn/).length /* keep */ > 0) {}
+   ·         ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:21]
+ 1 │ if ((object?.value).match(/./).length) {}
+   ·                     ─────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:15]
+ 1 │ if (/unicorn/.exec(uri).length) {}
+   ·               ────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:15]
+ 1 │ if (/unicorn/.exec(uri)?.length > 0) {}
+   ·               ────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
+
+  ⚠ unicorn(prefer-regexp-test): Prefer `RegExp#test()` over `String#match()` and `RegExp#exec()`.
+   ╭─[prefer_regexp_test.tsx:1:20]
+ 1 │ if (object?.regexp.exec(value).length) {}
+   ·                    ────
+   ╰────
+  help: `RegExp#test()` exclusively returns a boolean and therefore is more efficient.
