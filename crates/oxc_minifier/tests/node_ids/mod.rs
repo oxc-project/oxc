@@ -59,8 +59,43 @@ fn assert_dense_sequential(program: &Program<'_>) -> FxHashMap<NodeId, (AstType,
     nodes
 }
 
-fn comment_text<'a>(source: &'a str, comment: &oxc_ast::Comment) -> &'a str {
-    comment.content_span().source_text(source).trim()
+type CommentOwners<'a> = FxHashMap<&'a str, (NodeId, (AstType, Span))>;
+
+fn initial_comment_owners<'a>(program: &Program<'a>) -> CommentOwners<'a> {
+    let nodes = assert_all_non_dummy_unique_in_bounds(program);
+    let mut owners = CommentOwners::default();
+    for comment in &program.comments {
+        let text = comment.content_span().source_text(program.source_text).trim();
+        let id = comment.node_id.get().expect("parser should attach comment owner");
+        assert!(owners.insert(text, (id, nodes[&id])).is_none(), "duplicate comment {text}");
+    }
+    owners
+}
+
+fn assert_remapped_comments(
+    program: &Program<'_>,
+    nodes: &FxHashMap<NodeId, (AstType, Span)>,
+    initial: &CommentOwners<'_>,
+    removed: &[&str],
+    surviving: &[&str],
+) {
+    let comments: FxHashMap<_, _> = program
+        .comments
+        .iter()
+        .map(|comment| {
+            let text = comment.content_span().source_text(program.source_text).trim();
+            (text, comment.node_id.get())
+        })
+        .collect();
+    assert_eq!(program.comments.len(), initial.len());
+    assert_eq!(comments.len(), removed.len() + surviving.len());
+    for &label in removed {
+        assert_eq!(comments[label], None, "expected orphaned comment '{label}'");
+    }
+    for &label in surviving {
+        let id = comments[label].unwrap_or_else(|| panic!("missing owner of '{label}'"));
+        assert_eq!(nodes[&id], initial[label].1, "wrong owner of '{label}'");
+    }
 }
 
 #[test]
@@ -190,18 +225,8 @@ export function compute(input) {
     assert!(parsed.diagnostics.is_empty());
     let mut program = parsed.program;
 
-    let initial_nodes = assert_all_non_dummy_unique_in_bounds(&program);
     let next_before = program.next_node_id.get();
-    let initial_comment_owners: FxHashMap<&str, (NodeId, (AstType, Span))> = program
-        .comments
-        .iter()
-        .map(|comment| {
-            let text = comment_text(source, comment);
-            let owner_id = comment.node_id.get().expect("parser should attach comment owner");
-            (text, (owner_id, initial_nodes[&owner_id]))
-        })
-        .collect();
-    assert_eq!(initial_comment_owners.len(), 4);
+    let initial = initial_comment_owners(&program);
 
     let ret = Minifier::new(MinifierOptions {
         compress: Some(CompressOptions::smallest()),
@@ -228,7 +253,7 @@ export function compute(input) {
         assert_eq!(nodes_after_ancestry.get(&id), Some(&identity));
     }
     for surviving_label in ["keep fn", "keep return"] {
-        let (orig_id, orig_identity) = initial_comment_owners[surviving_label];
+        let (orig_id, orig_identity) = initial[surviving_label];
         assert_eq!(nodes_after_ancestry.get(&orig_id), Some(&orig_identity));
     }
 
@@ -236,23 +261,13 @@ export function compute(input) {
     assert!(full.diagnostics.is_empty());
     let dense_nodes = assert_dense_sequential(&program);
 
-    let comments_by_text: FxHashMap<&str, Option<NodeId>> = program
-        .comments
-        .iter()
-        .map(|comment| (comment_text(source, comment), comment.node_id.get()))
-        .collect();
-
-    for removed_label in ["unused decl", "dead branch"] {
-        assert_eq!(
-            comments_by_text[removed_label], None,
-            "comment '{removed_label}' on eliminated node should be orphaned"
-        );
-    }
-    for surviving_label in ["keep fn", "keep return"] {
-        let new_id = comments_by_text[surviving_label]
-            .unwrap_or_else(|| panic!("comment '{surviving_label}' should survive"));
-        assert_eq!(dense_nodes[&new_id], initial_comment_owners[surviving_label].1);
-    }
+    assert_remapped_comments(
+        &program,
+        &dense_nodes,
+        &initial,
+        &["unused decl", "dead branch"],
+        &["keep fn", "keep return"],
+    );
 }
 
 #[test]
@@ -346,16 +361,7 @@ export function calculate(firstArg, secondArg) {
     assert!(parsed.diagnostics.is_empty());
     let mut program = parsed.program;
 
-    let initial_nodes = assert_all_non_dummy_unique_in_bounds(&program);
-    let initial_comment_owners: FxHashMap<&str, (AstType, Span)> = program
-        .comments
-        .iter()
-        .map(|comment| {
-            let text = comment_text(source, comment);
-            let owner_id = comment.node_id.get().unwrap();
-            (text, initial_nodes[&owner_id])
-        })
-        .collect();
+    let initial = initial_comment_owners(&program);
 
     let ret = Minifier::new(MinifierOptions {
         compress: Some(CompressOptions::smallest()),
@@ -381,19 +387,13 @@ export function calculate(firstArg, secondArg) {
         );
     }
 
-    let comments_by_text: FxHashMap<&str, Option<NodeId>> = program
-        .comments
-        .iter()
-        .map(|comment| (comment_text(source, comment), comment.node_id.get()))
-        .collect();
-
-    for removed_label in ["removed unused", "removed dead"] {
-        assert_eq!(comments_by_text[removed_label], None);
-    }
-    for surviving_label in ["keep export", "keep return"] {
-        let new_id = comments_by_text[surviving_label].unwrap();
-        assert_eq!(dense_nodes[&new_id], initial_comment_owners[surviving_label]);
-    }
+    assert_remapped_comments(
+        &program,
+        &dense_nodes,
+        &initial,
+        &["removed unused", "removed dead"],
+        &["keep export", "keep return"],
+    );
 
     let ids_before = collect_nodes(&program).0;
     let owners_before: Vec<Option<NodeId>> =
@@ -431,16 +431,7 @@ export function readSecret(target) {
     assert!(parsed.diagnostics.is_empty());
     let mut program = parsed.program;
 
-    let initial_nodes = assert_all_non_dummy_unique_in_bounds(&program);
-    let initial_comment_owners: FxHashMap<&str, (AstType, Span)> = program
-        .comments
-        .iter()
-        .map(|comment| {
-            let text = comment_text(source, comment);
-            let owner_id = comment.node_id.get().unwrap();
-            (text, initial_nodes[&owner_id])
-        })
-        .collect();
+    let initial = initial_comment_owners(&program);
 
     let mangle_properties = ManglePropertiesOptions::from_pattern("^_").unwrap();
     let prop_only_ret = Minifier::new(MinifierOptions {
@@ -449,7 +440,13 @@ export function readSecret(target) {
         mangle_properties: Some(mangle_properties.clone()),
     })
     .minify(&allocator, &mut program);
-    assert!(prop_only_ret.property_mangle_cache.is_some());
+    let cache = prop_only_ret.property_mangle_cache.unwrap();
+    let [secret, dead] = ["_secretProp", "_deadProp"].map(|name| {
+        let mangled = cache.get(name).and_then(|value| value.as_deref()).expect(name);
+        assert_ne!(mangled, name);
+        mangled
+    });
+    assert_ne!(secret, dead);
     assert_all_non_dummy_unique_in_bounds(&program);
 
     let _ret = Minifier::new(MinifierOptions {
@@ -460,25 +457,13 @@ export function readSecret(target) {
     .dce(&allocator, &mut program);
 
     let dense_nodes = assert_dense_sequential(&program);
-    let comments_by_text: FxHashMap<&str, Option<NodeId>> = program
-        .comments
-        .iter()
-        .map(|comment| (comment_text(source, comment), comment.node_id.get()))
-        .collect();
-
-    for removed_label in ["removed pure", "removed dead"] {
-        assert_eq!(comments_by_text[removed_label], None);
-    }
-    for surviving_label in ["keep export", "keep return"] {
-        let new_id = comments_by_text[surviving_label].unwrap();
-        assert_eq!(dense_nodes[&new_id], initial_comment_owners[surviving_label]);
-    }
-
-    for comment in &program.comments {
-        if let Some(id) = comment.node_id.get() {
-            assert!(dense_nodes.contains_key(&id), "dangling comment owner {id:?}");
-        }
-    }
+    assert_remapped_comments(
+        &program,
+        &dense_nodes,
+        &initial,
+        &["removed pure", "removed dead"],
+        &["keep export", "keep return"],
+    );
 }
 
 #[test]
