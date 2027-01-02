@@ -360,9 +360,9 @@ fn test_string() {
     test("let x = '\x071'", "let x = \"\\x071\";\n");
     test("let x = '\\7'", "let x = \"\\x07\";\n");
     test("let x = '\\7!'", "let x = \"\\x07!\";\n");
-    test("let x = '\\01'", "let x = \"\x01\";\n");
-    test("let x = '\x10'", "let x = \"\x10\";\n");
-    test("let x = '\\x10'", "let x = \"\x10\";\n");
+    test("let x = '\\01'", "let x = \"\\x01\";\n");
+    test("let x = '\x10'", "let x = \"\\x10\";\n");
+    test("let x = '\\x10'", "let x = \"\\x10\";\n");
     test("let x = '\x1B'", "let x = \"\\x1B\";\n");
     test("let x = '\\x1B'", "let x = \"\\x1B\";\n");
     test("let x = '\\x41'", "let x = \"A\";\n");
