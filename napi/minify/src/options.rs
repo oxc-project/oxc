@@ -360,6 +360,7 @@ impl TryFrom<&ManglePropertiesOptions> for oxc_minifier::ManglePropertiesOptions
             mangle_quoted: options.quoted.unwrap_or(false),
             debug: options.debug.unwrap_or(false),
             cache,
+            stable: false,
         })
     }
 }

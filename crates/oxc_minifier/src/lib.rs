@@ -82,8 +82,8 @@ use crate::state::CompressionMode;
 pub use oxc_mangler::{MangleOptions, MangleOptionsKeepNames};
 pub use property_mangler::{
     InvalidManglePropertyCacheTarget, ManglePropertiesOptions, ManglePropertyCache,
-    PropertyMangleCollection, PropertyMangler, PropertyMapping,
-    is_valid_property_mangle_cache_target,
+    OwnedPropertyMangleCollection, PropertyMangleCollection, PropertyMangler, PropertyMapping,
+    SharedPropertyMapping, is_valid_property_mangle_cache_target,
 };
 
 pub(crate) use crate::generated::traverse::Traverse;

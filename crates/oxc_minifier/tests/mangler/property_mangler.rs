@@ -553,3 +553,60 @@ fn independently_collected_programs_can_be_merged_before_assignment() {
         codegen("b.e; b.e; b['_quoted'];", SourceType::mjs())
     );
 }
+
+#[test]
+fn owned_collections_outlive_their_programs() {
+    let options = options("^_");
+    let collect = |source: &str| {
+        let allocator = Allocator::default();
+        let program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        PropertyMangleCollection::from_program(&options, &program, &allocator).to_owned()
+    };
+    let collected_a = collect("a._shared; a._local;");
+    let collected_b = collect("b._shared; b._shared; b['_quoted'];");
+
+    let allocator = Allocator::default();
+    let mut mangler = PropertyMangler::new_in(options.clone(), &allocator);
+    mangler.merge_owned(&collected_a);
+    mangler.merge_owned(&collected_b);
+    mangler.assign();
+    let mut program =
+        Source::from_str("c._shared; c._local;", SourceType::mjs(), &allocator).parse().program;
+    mangler.rewrite(&mut program);
+
+    assert_eq!(Codegen::new().build(&program).code, codegen("c.e; c.t;", SourceType::mjs()));
+    assert_eq!(mangler.cache().get("_quoted"), None);
+}
+
+#[test]
+fn shared_mapping_rewrites_programs_in_their_own_allocators() {
+    let source_a = "a._shared; a._local; ({ _shared } = a);";
+    let source_b = "b._shared; b._shared; b['_quoted']; ({ _shared });";
+    let mut options = options("^_");
+    options.mangle_quoted = true;
+
+    let mapping_allocator = Allocator::default();
+    let mapping = {
+        let allocator = Allocator::default();
+        let mut mangler = PropertyMangler::new_in(options, &allocator);
+        mangler.collect(&Source::from_str(source_a, SourceType::mjs(), &allocator).parse().program);
+        mangler.collect(&Source::from_str(source_b, SourceType::mjs(), &allocator).parse().program);
+        mangler.assign();
+        mangler.shared_mapping_in(&mapping_allocator)
+    };
+
+    let rewrite = |source: &str| {
+        let allocator = Allocator::default();
+        let mut program = Source::from_str(source, SourceType::mjs(), &allocator).parse().program;
+        mapping.rewrite(&mut program, &allocator);
+        Codegen::new().build(&program).code
+    };
+    let (code_a, code_b) = std::thread::scope(|scope| {
+        let thread_a = scope.spawn(|| rewrite(source_a));
+        let thread_b = scope.spawn(|| rewrite(source_b));
+        (thread_a.join().unwrap(), thread_b.join().unwrap())
+    });
+
+    assert_eq!(code_a, codegen("a.e; a.t; ({ e: _shared } = a);", SourceType::mjs()));
+    assert_eq!(code_b, codegen("b.e; b.e; b.n; ({ e: _shared });", SourceType::mjs()));
+}
