@@ -4,13 +4,31 @@ use oxc_ast::{
     AstKind,
     ast::{BindingPattern, Expression, FormalParameters, PropertyKey},
 };
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_semantic::{JSDoc, JSDocTag, Semantic};
 use oxc_span::Span;
 
-use crate::{AstNode, config::JSDocPluginSettings};
+use crate::{AstNode, config::JSDocPluginSettings, context::LintContext};
 
 pub const CUSTOM_SKIP_TAG_NAMES: [&str; 6] =
     ["abstract", "class", "constructor", "interface", "type", "virtual"];
+
+/// Report at most once per matching JSDoc block, including unattached comments.
+pub fn check_jsdoc_tags(
+    ctx: &LintContext,
+    matches: impl Fn(&JSDocTag<'_>) -> bool,
+    diagnostic: impl Fn(Span) -> OxcDiagnostic,
+) {
+    let settings = &ctx.settings().jsdoc;
+    for jsdoc in ctx.jsdoc().iter_all() {
+        if !should_ignore_as_internal(jsdoc, settings)
+            && !should_ignore_as_private(jsdoc, settings)
+            && jsdoc.tags().iter().any(&matches)
+        {
+            ctx.diagnostic(diagnostic(jsdoc.comment_span()));
+        }
+    }
+}
 
 pub fn should_ignore_as_custom_skip(jsdoc: &JSDoc) -> bool {
     jsdoc.tags().iter().any(|tag| CUSTOM_SKIP_TAG_NAMES.contains(&tag.kind.parsed()))

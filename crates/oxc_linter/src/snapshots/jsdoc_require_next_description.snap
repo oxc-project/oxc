@@ -1,0 +1,33 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-next-description): Missing JSDoc `@next` description.
+   ╭─[require_next_description.tsx:1:1]
+ 1 │ /** @next {SomeType} */
+   · ───────────────────────
+   ╰────
+  help: Describe the value passed to next().
+
+  ⚠ jsdoc(require-next-description): Missing JSDoc `@next` description.
+   ╭─[require_next_description.tsx:1:1]
+ 1 │ /** @next */ function* commands() { const command = yield; }
+   · ────────────
+   ╰────
+  help: Describe the value passed to next().
+
+  ⚠ jsdoc(require-next-description): Missing JSDoc `@next` description.
+   ╭─[require_next_description.tsx:1:1]
+ 1 │ ╭─▶ /** @next {number} Amount.
+ 2 │ │    * @next {string}
+ 3 │ ╰─▶  * @next */
+   ╰────
+  help: Describe the value passed to next().
+
+  ⚠ jsdoc(require-next-description): Missing JSDoc `@next` description.
+   ╭─[require_next_description.tsx:1:1]
+ 1 │ ╭─▶ /** @next {string}
+ 2 │ │    *
+ 3 │ ╰─▶  */
+   ╰────
+  help: Describe the value passed to next().

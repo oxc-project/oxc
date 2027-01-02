@@ -1,0 +1,32 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-next-type): Missing JSDoc `@next` type.
+   ╭─[require_next_type.tsx:1:1]
+ 1 │ /** @next */
+   · ────────────
+   ╰────
+  help: Add the type of the value passed to next() in braces.
+
+  ⚠ jsdoc(require-next-type): Missing JSDoc `@next` type.
+   ╭─[require_next_type.tsx:1:1]
+ 1 │ /** @next The command. */ function* commands() { const command = yield; }
+   · ─────────────────────────
+   ╰────
+  help: Add the type of the value passed to next() in braces.
+
+  ⚠ jsdoc(require-next-type): Missing JSDoc `@next` type.
+   ╭─[require_next_type.tsx:1:1]
+ 1 │ ╭─▶ /** @next {number} Amount.
+ 2 │ │    * @next
+ 3 │ ╰─▶  * @next */
+   ╰────
+  help: Add the type of the value passed to next() in braces.
+
+  ⚠ jsdoc(require-next-type): Missing JSDoc `@next` type.
+   ╭─[require_next_type.tsx:1:1]
+ 1 │ /** @next { } The command. */
+   · ─────────────────────────────
+   ╰────
+  help: Add the type of the value passed to next() in braces.
