@@ -28,10 +28,11 @@ pub use crate::capabilities::{Capabilities, DiagnosticMode};
 pub use crate::language_id::LanguageId;
 pub use crate::position::{LineIndex, offset_to_position};
 pub use crate::tool::{
-    ClientMessage, DiagnosticResult, Tool, ToolBuildResult, ToolBuilder, ToolRestartChanges,
+    ClientMessage, DiagnosticCancelToken, DiagnosticResult, Tool, ToolBuildResult, ToolBuilder,
+    ToolRestartChanges,
 };
 pub use crate::tool_params::CodeActionParams;
-pub use crate::worker::WorkspaceWorker;
+pub use crate::worker::{DiagnosticRunError, WorkspaceWorker};
 pub use crate::worker_manager::WorkerManager;
 
 pub type ConcurrentHashMap<K, V> = papaya::HashMap<K, V, FxBuildHasher>;

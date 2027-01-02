@@ -112,7 +112,7 @@ pub use crate::{
     service::{LintService, LintServiceOptions, OsFileSystem, RuntimeFileSystem},
     suppression::{OxlintSuppressionFileAction, SuppressionManager},
     timing::{RuleTimingRecord, RuleTimingSource, RuleTimingStore},
-    tsgolint::{TsGoLintRun, TsGoLintState},
+    tsgolint::{LintCancelToken, TsGoLintRun, TsGoLintState},
     utils::read_to_string,
 };
 use crate::{

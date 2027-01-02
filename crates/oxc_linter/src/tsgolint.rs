@@ -6,7 +6,11 @@ use std::{
     iter, mem,
     path::{Path, PathBuf},
     process::Child,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread::JoinHandle,
     time::Duration,
 };
@@ -24,6 +28,51 @@ use crate::{
     CompositeFix, FixKind, Fixer, Message, PossibleFixes, RuleTimingRecord, RuleTimingSource,
     RuleTimingStore, WEBSITE_BASE_RULES_URL, suppression::DiffManager,
 };
+
+/// Cancellation token for an in-flight `tsgolint` lint run.
+#[derive(Debug, Default)]
+pub struct LintCancelToken {
+    cancelled: AtomicBool,
+    child: Mutex<Option<Child>>,
+}
+
+impl LintCancelToken {
+    /// Create a new non-cancelled token.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Cancel the lint run and terminate any active `tsgolint` child process.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        if let Ok(mut guard) = self.child.lock()
+            && let Some(child) = guard.as_mut()
+        {
+            let _ = child.kill();
+        }
+    }
+
+    /// Returns `true` if cancellation has been requested.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    fn register_child(&self, mut child: Child) -> Result<(), Child> {
+        let mut guard = self.child.lock().expect("LintCancelToken child mutex poisoned");
+        if self.is_cancelled() {
+            drop(guard);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(child);
+        }
+        *guard = Some(child);
+        Ok(())
+    }
+
+    fn take_child(&self) -> Option<Child> {
+        self.child.lock().expect("LintCancelToken child mutex poisoned").take()
+    }
+}
 
 /// State required to initialize the `tsgolint` linter.
 #[derive(Debug, Clone)]
@@ -492,7 +541,25 @@ impl TsGoLintState {
         file_system: &(dyn crate::RuntimeFileSystem + Sync + Send),
         disable_directives_map: &Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
     ) -> Result<Vec<Message>, String> {
-        if paths.is_empty() {
+        self.lint_source_with_cancel(paths, file_system, disable_directives_map, None)
+    }
+
+    /// Lint source files with `tsgolint`, supporting cooperative cancellation.
+    ///
+    /// # Panics
+    /// - when `stdin` or `stdout` of subprocess cannot be opened
+    /// - when `tsgolint` process cannot be awaited
+    ///
+    /// # Errors
+    /// A human-readable error message indicating why the linting failed.
+    pub fn lint_source_with_cancel(
+        &self,
+        paths: &[Arc<OsStr>],
+        file_system: &(dyn crate::RuntimeFileSystem + Sync + Send),
+        disable_directives_map: &Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
+        cancel: Option<&LintCancelToken>,
+    ) -> Result<Vec<Message>, String> {
+        if paths.is_empty() || cancel.is_some_and(LintCancelToken::is_cancelled) {
             return Ok(vec![]);
         }
 
@@ -526,11 +593,23 @@ impl TsGoLintState {
 
         let mut child = self.spawn_tsgolint(&json_input)?;
         let stdout = child.stdout.take().expect("Failed to open tsgolint stdout");
+        let mut child_unregistered = if let Some(cancel) = cancel {
+            if cancel.register_child(child).is_err() {
+                return Ok(vec![]);
+            }
+            None
+        } else {
+            Some(child)
+        };
+
         let diagnostics = (|| -> Result<Vec<Message>, String> {
             let msg_iter = TsGoLintMessageStream::new(stdout);
             let mut result = vec![];
 
             for msg in msg_iter {
+                if cancel.is_some_and(LintCancelToken::is_cancelled) {
+                    return Ok(vec![]);
+                }
                 match msg {
                     Ok(TsGoLintMessage::Error(err)) => {
                         return Err(err.error);
@@ -622,8 +701,16 @@ impl TsGoLintState {
         })();
 
         // Kill the child process if it's still running to avoid zombie processes
-        let _ = child.kill();
-        let _ = child.wait();
+        if let Some(mut child) =
+            child_unregistered.take().or_else(|| cancel.and_then(LintCancelToken::take_child))
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+
+        if cancel.is_some_and(LintCancelToken::is_cancelled) {
+            return Ok(vec![]);
+        }
 
         diagnostics
     }
@@ -1962,5 +2049,24 @@ mod test {
 
         // Identical rules should be deduplicated
         assert_eq!(rules.len(), 1, "BTreeSet should deduplicate identical rules");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_lint_cancel_token_kills_child_process() {
+        use std::process::Command;
+        use std::time::{Duration, Instant};
+
+        let token = super::LintCancelToken::new();
+        let child = Command::new("sh").args(["-c", "sleep 30"]).spawn().expect("spawn sleep");
+        assert!(token.register_child(child).is_ok());
+
+        let start = Instant::now();
+        token.cancel();
+        assert!(token.is_cancelled());
+        if let Some(mut child) = token.take_child() {
+            let _ = child.wait();
+        }
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }
