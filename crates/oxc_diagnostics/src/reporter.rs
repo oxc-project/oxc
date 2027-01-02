@@ -1,6 +1,9 @@
 //! [Reporters](DiagnosticReporter) for rendering and writing diagnostics.
 
-use crate::{Error, Severity, source_impls::LineBreaks};
+use crate::{
+    Error, Severity,
+    source_impls::{LineBreaks, utf16_len},
+};
 
 /// Reporters are responsible for rendering diagnostics to some format and writing them to some
 /// form of output stream.
@@ -136,7 +139,9 @@ pub struct Info {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct InfoPosition {
+    /// 1-indexed line.
     pub line: usize,
+    /// 1-indexed column, in UTF-16 code units.
     pub column: usize,
 }
 
@@ -148,11 +153,13 @@ struct LineCursor<'a> {
     offset: usize,
     line: usize,
     line_start: usize,
+    /// UTF-16 code units between `line_start` and `offset`.
+    column: usize,
 }
 
 impl<'a> LineCursor<'a> {
     fn new(data: &'a [u8]) -> Self {
-        Self { data, offset: 0, line: 1, line_start: 0 }
+        Self { data, offset: 0, line: 1, line_start: 0, column: 0 }
     }
 
     /// Move to `offset`, which must not be past the end of the source. Only an offset on an earlier
@@ -165,16 +172,24 @@ impl<'a> LineCursor<'a> {
 
         let mut cursor = if offset < self.line_start { Self::new(data) } else { self };
         let unread = cursor.offset.min(offset);
+        let line = cursor.line;
         for line_break in LineBreaks::new(&data[unread..offset]) {
             cursor.line += 1;
             cursor.line_start = unread + line_break.next_line_start();
         }
+        // Further along the same line, only the text since the last position is new. Otherwise
+        // count the line up to `offset`.
+        cursor.column = if cursor.line == line && cursor.offset <= offset {
+            cursor.column + utf16_len(&data[cursor.offset..offset])
+        } else {
+            utf16_len(&data[cursor.line_start..offset])
+        };
         cursor.offset = offset;
         cursor
     }
 
     fn position(&self) -> InfoPosition {
-        InfoPosition { line: self.line, column: self.offset - self.line_start + 1 }
+        InfoPosition { line: self.line, column: self.column + 1 }
     }
 }
 
@@ -249,7 +264,28 @@ mod test {
 
         assert_eq!(Info::new(&error).filename, "file.js");
     }
-    /// Reads from the top for every offset. Returns the line and the column.
+
+    #[test]
+    fn columns_count_utf16_code_units() {
+        // Each line has `debugger` at column 17, after a string holding ASCII, two
+        // 3-byte characters, and one 4-byte character (a surrogate pair).
+        let source =
+            "const a = 'ab'; debugger;\nconst b = '––'; debugger;\nconst c = '😀'; debugger;";
+
+        for (line, start) in source.match_indices("debugger").map(|(start, _)| start).enumerate() {
+            let start = u32::try_from(start).unwrap();
+            let error: Error = OxcDiagnostic::error("`debugger` statement is not allowed")
+                .with_label(Span::sized(start, 8))
+                .with_source_code(NamedSource::new("file.js", source));
+            let info = Info::new(&error);
+
+            assert_eq!((info.start.line, info.start.column), (line + 1, 17));
+            assert_eq!((info.end.line, info.end.column), (line + 1, 25));
+        }
+    }
+
+    /// Reads from the top for every offset. Returns the line and the column, which is in UTF-16
+    /// code units.
     fn direct_scan(source: &str, offset: usize) -> (usize, usize) {
         let bytes = source.as_bytes();
         let is_crlf = |index: usize| bytes[index..].starts_with(b"\r\n");
@@ -258,8 +294,10 @@ mod test {
         for (index, &byte) in bytes[..offset].iter().enumerate() {
             if byte == b'\n' || (byte == b'\r' && !is_crlf(index)) {
                 (line, column) = (line + 1, 1);
-            } else {
-                column += 1;
+            } else if let Some(character) = source.get(index..).and_then(|rest| rest.chars().next())
+            {
+                // A character counts once, at its first byte. `get` is `None` inside one.
+                column += character.len_utf16();
             }
         }
         (line, column)
