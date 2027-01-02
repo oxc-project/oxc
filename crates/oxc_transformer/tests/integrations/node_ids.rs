@@ -18,8 +18,9 @@ fn parse<'a>(allocator: &'a Allocator, source: &'a str, source_type: SourceType)
 }
 
 fn transform<'a>(allocator: &'a Allocator, program: &mut Program<'a>, options: &TransformOptions) {
-    let scoping =
-        SemanticBuilder::new().with_enum_eval(true).build(program).semantic.into_scoping();
+    let semantic = SemanticBuilder::new().with_enum_eval(true).build(program);
+    assert!(semantic.diagnostics.is_empty(), "{:?}", semantic.diagnostics);
+    let scoping = semantic.semantic.into_scoping();
     let result =
         Transformer::new(allocator, Path::new(""), options).build_with_scoping(scoping, program);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
@@ -63,6 +64,7 @@ import type { User } from './types';
 type Props = { user?: User };
 /* interface */
 interface Options { props: Props }
+/* enum */
 enum Mode { Fast = 1 }
 /* keep */
 export const render = ({ props }: Options) => <div>{props.user?.name ?? "anon"}{Mode.Fast}</div>;
@@ -70,21 +72,27 @@ export const render = ({ props }: Options) => <div>{props.user?.name ?? "anon"}{
     let mut program = parse(&allocator, source, SourceType::tsx());
     let next = program.next_node_id.get();
     assert!(program.comments.iter().all(|comment| comment.node_id.get().is_some()));
-    let owner = program.comments[3].node_id.get().unwrap();
+    let owner = program.comments.last().unwrap().node_id.get().unwrap();
     let identity = nodes(&program).assigned[&owner];
 
     transform(&allocator, &mut program, &TransformOptions::from_target("es2015").unwrap());
     let transformed = nodes(&program);
     assert!(program.next_node_id.get() > next);
     assert_eq!(transformed.missing, 0);
-    assert_eq!(program.comments[3].node_id.get(), Some(owner));
+    assert_eq!(program.comments.last().unwrap().node_id.get(), Some(owner));
     assert_eq!(transformed.assigned[&owner], identity);
 
     let result = SemanticBuilder::new().with_build_nodes(true).build(&program);
     assert!(result.diagnostics.is_empty());
-    assert_eq!(program.comments.len(), 4);
-    assert!(program.comments[..3].iter().all(|comment| comment.node_id.get().is_none()));
-    let remapped = result.semantic.nodes().kind(program.comments[3].node_id.get().unwrap());
+    let (kept, orphaned) = program.comments.split_last().unwrap();
+    let labels = ["v8 ignore file", "type", "interface", "enum"];
+    assert_eq!(orphaned.len(), labels.len());
+    for (comment, label) in orphaned.iter().zip(labels) {
+        assert_eq!(comment.content_span().source_text(source).trim(), label);
+        assert_eq!(comment.node_id.get(), None, "{label}");
+    }
+    assert_eq!(kept.content_span().source_text(source).trim(), "keep");
+    let remapped = result.semantic.nodes().kind(kept.node_id.get().unwrap());
     assert_eq!((remapped.ty(), remapped.span()), identity);
 }
 
