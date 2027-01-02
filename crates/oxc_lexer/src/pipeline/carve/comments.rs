@@ -381,7 +381,7 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
     }
 
     let mut start = 0;
-    while start < bytes.len() && bytes[start].is_ascii_whitespace() {
+    while start < bytes.len() && is_ws(bytes[start], cpu) {
         start += 1;
     }
     if start >= bytes.len() {
@@ -486,10 +486,10 @@ fn trim_unicode(bytes: &[u8], _cpu: impl Cpu) -> &[u8] {
 #[cpu_multiversion]
 fn is_coverage_ignore_file(source: &[u8], cpu: impl Cpu) -> bool {
     #[cpu_multiversion]
-    fn starts_with_directive(source: &[u8], directive: &[u8], _cpu: impl Cpu) -> bool {
+    fn starts_with_directive(source: &[u8], directive: &[u8], cpu: impl Cpu) -> bool {
         source
             .strip_prefix(directive)
-            .is_some_and(|rest| rest.first().is_none_or(u8::is_ascii_whitespace))
+            .is_some_and(|rest| rest.first().is_none_or(|&b| is_ws(b, cpu)))
     }
 
     starts_with_directive(source, b"v8 ignore file", cpu)
@@ -674,6 +674,8 @@ mod tests {
         for (source, is_block) in [
             (b"v8 ignore file".as_slice(), true),
             (b"v8 ignore file".as_slice(), false),
+            (b"\x0Bv8 ignore file".as_slice(), true),
+            (b"v8 ignore file\x0B".as_slice(), true),
             (b"v8 ignore file -- @preserve".as_slice(), true),
             (b"istanbul ignore file".as_slice(), true),
             (b"istanbul ignore file -- generated".as_slice(), false),
@@ -717,7 +719,10 @@ mod tests {
             b"@__KEY__".as_slice(),
             b" #__KEY__ ",
             b"\t@__KEY__\n",
+            b"\x0B@__KEY__",
+            b" \x0B#__KEY__\x0B",
             "\u{a0}@__KEY__\u{a0}".as_bytes(),
+            "\u{a0}\x0B@__KEY__\x0B\u{a0}".as_bytes(),
         ] {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::PropertyKey);
         }
@@ -725,6 +730,8 @@ mod tests {
         for source in [
             b"@__NOINLINE__".as_slice(),
             b" #__NOINLINE__ ",
+            b"\x0B@__NOINLINE__",
+            b"\x0B#__NOINLINE__\x0B",
             b"@__NOINLINE__\x0B ",
             "#__NOINLINE__\u{a0} ".as_bytes(),
             "\u{a0}@__NOINLINE__\u{a0}".as_bytes(),
@@ -750,9 +757,21 @@ mod tests {
         }
 
         assert_eq!(comment_content(b"@__PURE__ extra", true, false, cpu), CommentContent::Pure);
+        assert_eq!(comment_content(b"\x0B@__PURE__", true, false, cpu), CommentContent::Pure);
         assert_eq!(
             comment_content(b"#__NO_SIDE_EFFECTS__ extra", true, false, cpu),
             CommentContent::NoSideEffects
+        );
+        assert_eq!(
+            comment_content(b"\x0B#__NO_SIDE_EFFECTS__", true, false, cpu),
+            CommentContent::NoSideEffects
+        );
+        assert_eq!(comment_content(b"\x0B@vite", true, false, cpu), CommentContent::Vite);
+        assert_eq!(comment_content(b"\x0B@license", true, false, cpu), CommentContent::Legal);
+        assert_eq!(comment_content(b"\x0B@preserve", true, false, cpu), CommentContent::Legal);
+        assert_eq!(
+            comment_content(b"\x0BwebpackChunkName: \"x\"", true, false, cpu),
+            CommentContent::Webpack
         );
         assert_eq!(
             comment_content(b"#__NOINLINE__ @license", true, true, cpu),
@@ -766,6 +785,7 @@ mod tests {
             (b" turbopackChunkName: \"x\" ".as_slice(), true),
             (b"turbopackOptional: true".as_slice(), true),
             (b"\tturbopackIgnore: true\n".as_slice(), true),
+            (b"\x0BturbopackIgnore: true".as_slice(), true),
             (b" turbopackIgnore: true".as_slice(), false),
         ] {
             assert_eq!(comment_content(source, is_block, false, cpu), CommentContent::Turbopack);
