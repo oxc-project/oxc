@@ -212,7 +212,7 @@ impl ExplicitLengthCheck {
         };
 
         let span = match node.kind() {
-            AstKind::CallExpression(call) if is_boolean_call(&node.kind()) => {
+            AstKind::CallExpression(call) if is_boolean_call(&node.kind(), ctx) => {
                 // Check if we should replace just the member expression or the whole call
                 call.arguments
                     .first()

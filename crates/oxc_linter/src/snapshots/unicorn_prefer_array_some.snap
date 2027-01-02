@@ -10,6 +10,20 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `find` with `some`.
 
   ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:25]
+ 1 │ const bar = Boolean(foo.find(fn))
+   ·                         ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:27]
+ 1 │ const bar = !!Boolean(foo.find(fn))
+   ·                           ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
    ╭─[prefer_array_some.tsx:1:9]
  1 │ if (foo.find(fn)) {}
    ·         ────
@@ -48,6 +62,20 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[prefer_array_some.tsx:1:18]
  1 │ const bar = !foo.findLast(fn)
    ·                  ────────
+   ╰────
+  help: Replace `findLast` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:25]
+ 1 │ const bar = Boolean(foo.findLast(fn))
+   ·                         ────────
+   ╰────
+  help: Replace `findLast` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:27]
+ 1 │ const bar = !!Boolean(foo.findLast(fn))
+   ·                           ────────
    ╰────
   help: Replace `findLast` with `some`.
 
@@ -349,3 +377,101 @@ source: crates/oxc_linter/src/tester.rs
  1 │ foo.findLastIndex(element => element.bar === 1) !== (( - 1 ))
    ·     ─────────────
    ╰────
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:21]
+ 1 │ const found = array.find(item => item > 2); Boolean(found);
+   ·                     ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:21]
+ 1 │ const found = array.findLast(item => item > 2); Boolean(found);
+   ·                     ────────
+   ╰────
+  help: Replace `findLast` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:22]
+ 1 │ const found = values.find(predicate); const first = Boolean(found); const second = Boolean(found);
+   ·                      ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:41]
+ 1 │ const values = []; const found = values.find(predicate); Boolean(found); if (found) {}
+   ·                                         ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:25]
+ 1 │ const found = ((values).find(/* keep */ predicate, receiver)); Boolean(/* keep */ (found));
+   ·                         ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:22]
+ 1 │ const found = values.find(predicate); doSomething(); !Boolean(found);
+   ·                      ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:22]
+ 1 │ const found = values.find(predicate); function hasMatch() { return Boolean(found); }
+   ·                      ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:38]
+ 1 │ const found = new Uint8Array([0, 1]).find(predicate); Boolean(found);
+   ·                                      ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:38]
+ 1 │ const found = new Uint8Array(values).find(predicate); if (found) {}
+   ·                                      ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:39]
+ 1 │ const found = Uint8Array.from(values).find(predicate); !found;
+   ·                                       ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:41]
+ 1 │ const found = new BigInt64Array(values).find(predicate); if (found) {}
+   ·                                         ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:62]
+ 1 │ function hasMatch(values: Uint8Array) { const found = values.find(predicate); return !!found; }
+   ·                                                              ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:69]
+ 1 │ function hasMatch(values: readonly number[]) { const found = values.find(predicate); return !!found; }
+   ·                                                                     ────
+   ╰────
+  help: Replace `find` with `some`.
+
+  ⚠ unicorn(prefer-array-some): Prefer `.some(…)` over `.find(…)` or `.findLast(…)`.
+   ╭─[prefer_array_some.tsx:1:73]
+ 1 │ function hasMatch(values: number[] | Uint8Array) { const found = values.findLast(predicate); return !!found; }
+   ·                                                                         ────────
+   ╰────
+  help: Replace `findLast` with `some`.
