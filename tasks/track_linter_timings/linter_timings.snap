@@ -252,6 +252,7 @@ jsdoc/no-blank-blocks                                   |      7
 jsdoc/no-defaults                                       |  16812
 jsdoc/require-asterisk-prefix                           |      7
 jsdoc/require-hyphen-before-param-description           |      7
+jsdoc/require-next-type                                 |      7
 jsdoc/require-param                                     |  16812
 jsdoc/require-param-description                         |  16812
 jsdoc/require-param-name                                |  16812
