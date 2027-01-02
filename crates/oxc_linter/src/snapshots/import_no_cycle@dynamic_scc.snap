@@ -1,0 +1,19 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/scc-c.js:1:19]
+ 1 │ import { a } from "./scc-a.js"; export const c = a;
+   ·                   ────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./scc-a.js (fixtures/import/cycles/dynamic/scc-a.js)
+           │         ⬇ imports
+           │    ./scc-b.js (fixtures/import/cycles/dynamic/scc-b.js)
+           │         ⬇ imports
+           │    ./scc-a.js (fixtures/import/cycles/dynamic/scc-a.js)
+           │         ⬇ imports
+           │    ./scc-c.js (fixtures/import/cycles/dynamic/scc-c.js)
+           ╰─────────╯ imports the current file

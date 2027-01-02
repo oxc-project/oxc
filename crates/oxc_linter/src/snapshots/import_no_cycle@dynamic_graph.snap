@@ -1,0 +1,15 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ import(no-cycle): Dependency cycle detected
+   ╭─[cycles/dynamic/graph-a.js:1:22]
+ 1 │ import { load } from "./graph-b.js"; export const a = load;
+   ·                      ──────────────
+   ╰────
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./graph-b.js (fixtures/import/cycles/dynamic/graph-b.js)
+           │         ⬇ imports
+           │    ./graph-a.js (fixtures/import/cycles/dynamic/graph-a.js)
+           ╰─────────╯ imports the current file

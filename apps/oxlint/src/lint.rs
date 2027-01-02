@@ -2050,6 +2050,22 @@ mod test {
     }
 
     #[test]
+    fn test_no_cycle_dynamic_override_config() {
+        let args = &[];
+        Tester::new()
+            .with_cwd("fixtures/cli/no_cycle_dynamic_override".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
+    fn test_no_cycle_dynamic_nested_config() {
+        let args = &[];
+        Tester::new()
+            .with_cwd("fixtures/cli/no_cycle_dynamic_nested".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_cross_modules_with_extended_config() {
         let args = &[];
         Tester::new()

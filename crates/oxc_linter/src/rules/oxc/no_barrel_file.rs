@@ -140,6 +140,7 @@ fn count_loaded_modules(module_record: &ModuleRecord) -> Option<u32> {
     }
     Some(
         ModuleGraphVisitorBuilder::default()
+            .filter(|(key, _), parent| parent.requested_modules.contains_key(key.as_str()))
             .visit_fold(0, module_record, |acc, _, _| VisitFoldWhile::Next(acc + 1))
             .result,
     )
@@ -150,20 +151,22 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
-        (r#"export type * from "foo";"#, None),
-        (r#"export type { foo } from "foo";"#, None),
-        (r#"export type * from "foo"; export type { bar } from "bar";"#, None),
-        (r#"import { foo, bar, baz } from "../import/export-star/models";"#, None),
+        (r#"export type * from "foo";"#, None, None),
+        (r#"export type { foo } from "foo";"#, None, None),
+        (r#"export type * from "foo"; export type { bar } from "bar";"#, None, None),
+        (r#"import { foo, bar, baz } from "../import/export-star/models";"#, None, None),
         (
             r#"import boo from "foo";
                     const test = 0;"#,
             Some(serde_json::json!([{"threshold": 0}])),
+            None,
         ),
-        (r"export const test = 0;", Some(serde_json::json!([{"threshold": 0}]))),
+        (r"export const test = 0;", Some(serde_json::json!([{"threshold": 0}])), None),
         (
             r"export const test = 0;
             export const other = 1;",
             Some(serde_json::json!([{"threshold": 0}])),
+            None,
         ),
     ];
 
@@ -177,6 +180,10 @@ export * from "./deep/c.js";
 export * from "./deep/d.js";
         "#,
         settings,
+        Some(serde_json::json!({
+            "plugins": ["import"],
+            "rules": { "import/no-cycle": "warn" }
+        })),
     )];
 
     Tester::new(NoBarrelFile::NAME, NoBarrelFile::PLUGIN, pass, fail)

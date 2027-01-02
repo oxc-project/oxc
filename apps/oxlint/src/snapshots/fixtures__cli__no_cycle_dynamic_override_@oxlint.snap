@@ -1,0 +1,25 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: 
+working directory: fixtures/cli/no_cycle_dynamic_override
+----------
+
+  x import(no-cycle): Dependency cycle detected
+   ,-[a.js:1:34]
+ 1 | export const load = () => import('./b.js');
+   :                                  ^^^^^^^^
+   `----
+  help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+  note: These paths form a cycle:
+           ╭──▶ ./b.js (fixtures/cli/no_cycle_dynamic_override/b.js)
+           │         ⬇ imports
+           │    ./a.js (fixtures/cli/no_cycle_dynamic_override/a.js)
+           ╰─────────╯ imports the current file
+
+Found 0 warnings and 1 error.
+Finished in <variable>ms on 4 files with 1 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------

@@ -177,13 +177,14 @@ impl Rule for NoCycle {
                 continue;
             }
 
-            let requested_module = module_record.requested_modules[key][0];
-            let span = requested_module.span;
+            let Some((span, is_import)) = self.cycle_request(module_record, key) else {
+                continue;
+            };
             stack.clear();
             stack.push((key.clone(), Arc::clone(&loaded_module_record)));
 
             if loaded_module_record.resolved_absolute_path == *needle {
-                ctx.diagnostic(self_referencing_cycle_diagnostic(span, requested_module.is_import));
+                ctx.diagnostic(self_referencing_cycle_diagnostic(span, is_import));
                 continue;
             }
 
@@ -288,31 +289,21 @@ impl NoCycle {
             return false;
         }
 
-        if self.ignore_types {
-            // Equivalent to collecting both entry lists and testing `!is_empty() && all(is_type)`,
-            // without materializing either `Vec`. This runs once per graph edge considered.
-            let mut types = parent
-                .import_entries
-                .iter()
-                .filter(|entry| entry.module_request.name() == key)
-                .map(|entry| entry.is_type)
-                .chain(
-                    parent
-                        .indirect_export_entries
-                        .iter()
-                        .filter(|entry| {
-                            entry
-                                .module_request
-                                .as_ref()
-                                .is_some_and(|module_request| module_request.name() == key)
-                        })
-                        .map(|entry| entry.is_type),
-                )
-                .peekable();
-
-            if types.peek().is_some() && types.all(|is_type| is_type) {
+        if self.ignore_types && Self::is_type_only_request(parent, key) {
+            // A type-only static edge can still form a cycle through a literal `import()`.
+            if self.allow_unsafe_dynamic_cyclic_dependency
+                || !parent.dynamic_requested_modules.contains_key(key.as_str())
+            {
                 return false;
             }
+        }
+
+        // Follow import-x: when dynamic cycles are allowed, drop only dynamic-only hops.
+        // A specifier that is also requested statically remains eligible.
+        if self.allow_unsafe_dynamic_cyclic_dependency
+            && !parent.requested_modules.contains_key(key.as_str())
+        {
+            return false;
         }
 
         // Allow self referencing named export.
@@ -332,6 +323,46 @@ impl NoCycle {
         }
 
         true
+    }
+
+    fn is_type_only_request(parent: &ModuleRecord, key: &CompactStr) -> bool {
+        // Equivalent to collecting both entry lists and testing `!is_empty() && all(is_type)`,
+        // without materializing either `Vec`. This runs once per graph edge considered.
+        let mut types = parent
+            .import_entries
+            .iter()
+            .filter(|entry| entry.module_request.name() == key)
+            .map(|entry| entry.is_type)
+            .chain(
+                parent
+                    .indirect_export_entries
+                    .iter()
+                    .filter(|entry| {
+                        entry
+                            .module_request
+                            .as_ref()
+                            .is_some_and(|module_request| module_request.name() == key)
+                    })
+                    .map(|entry| entry.is_type),
+            )
+            .peekable();
+
+        types.peek().is_some() && types.all(|is_type| is_type)
+    }
+
+    fn cycle_request(&self, parent: &ModuleRecord, key: &CompactStr) -> Option<(Span, bool)> {
+        if let Some(requested_modules) = parent.requested_modules.get(key)
+            && (!self.ignore_types || !Self::is_type_only_request(parent, key))
+        {
+            let requested_module = requested_modules[0];
+            return Some((requested_module.span, requested_module.is_import));
+        }
+
+        parent
+            .dynamic_requested_modules
+            .get(key)
+            .and_then(|spans| spans.first().copied())
+            .map(|span| (span, true))
     }
 }
 
@@ -503,17 +534,15 @@ fn test() {
         //     r#"import { foo } from "./es6/depth-two""#,
         //     Some(json!([{"allowUnsafeDynamicCyclicDependency":true,"maxDepth":"∞"}])),
         // ),
-        // TODO: dynamic import
-        // (r#"import("./es6/depth-three-star")"#, None),
-        // (r#"import("./es6/depth-three-indirect")"#, None),
+        (r#"import("./es6/depth-three-star")"#, None),
+        (r#"import("./es6/depth-three-indirect")"#, None),
         // These are not valid config options and just fell back to the default value previously:
         // (r#"import { foo } from "./es6/depth-two""#, Some(json!([{"maxDepth":null}]))),
         // (r#"import { foo } from "./es6/depth-two""#, Some(json!([{"maxDepth":"∞"}]))),
-        // TODO: dynamic import
-        // (r#"function bar(){ return import("./es6/depth-one"); } // #2265 5"#, None),
-        // (r#"import { foo } from "./es6/depth-one-dynamic"; // #2265 6"#, None),
-        // (r#"function bar(){ return import("./es6/depth-one"); } // #2265 7"#, None),
-        // (r#"import { foo } from "./es6/depth-one-dynamic"; // #2265 8"#, None),
+        (r#"function bar(){ return import("./es6/depth-one"); } // #2265 5"#, None),
+        (r#"import { foo } from "./es6/depth-one-dynamic"; // #2265 6"#, None),
+        (r#"function bar(){ return import("./es6/depth-one"); } // #2265 7"#, None),
+        (r#"import { foo } from "./es6/depth-one-dynamic"; // #2265 8"#, None),
         // // Flow not supported
         // (r#"import { bar } from "./flow-types-depth-one""#, None),
         (r#"import { foo } from "./intermediate-ignore""#, None),
@@ -580,5 +609,138 @@ export const name = 'a';",
         .change_rule_path("cycles/issue_21252/a.js")
         .with_import_plugin(true)
         .with_snapshot_suffix("issue_21252")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_dynamic_import_cycles() {
+    use serde_json::json;
+
+    use crate::tester::Tester;
+
+    let pass = vec![
+        (
+            r#"export const load = () => import("./mixed-b.js");"#,
+            Some(json!([{"allowUnsafeDynamicCyclicDependency":true}])),
+        ),
+        (
+            r#"export const load = () => import("./both-b.js");"#,
+            Some(json!([{"allowUnsafeDynamicCyclicDependency":true}])),
+        ),
+        (r#"export const load = () => import("./" + "mixed-b.js");"#, None),
+        (r"export const load = () => import(`./mixed-b.js`);", None),
+        (r#"const specifier = "./mixed-b.js"; export const load = () => import(specifier);"#, None),
+        (r#"export const load = () => import("./missing.js");"#, None),
+        (
+            r#"// oxlint-disable-next-line import/no-cycle
+export const load = () => import("./mixed-b.js");"#,
+            None,
+        ),
+    ];
+
+    let fail = vec![
+        (r#"export const load = () => import("./mixed-b.js");"#, None),
+        (
+            r#"export const load = () => import("./mixed-b.js");"#,
+            Some(json!([{"allowUnsafeDynamicCyclicDependency":false}])),
+        ),
+        (r#"export const load = () => import("./both-b.js");"#, None),
+        (r#"export const load = () => import("./mixed-\u0062.js");"#, None),
+        (r#"export const load = () => import(("./mixed-b.js"));"#, None),
+        (r#"export const load = () => import("./mixed-b.js", { with: { type: "json" } });"#, None),
+        (
+            r#"export const load = () => import("./mixed-b.js");
+export const loadAgain = () => import("./mixed-b.js");"#,
+            None,
+        ),
+        (r#"export const load = () => import("./chain-b.js");"#, None),
+        (
+            r#"import { b } from "./same-b.js";
+export const a = b;
+export const load = () => import("./same-b.js");"#,
+            None,
+        ),
+        (
+            r#"import { b } from "./same-b.js";
+export const a = b;
+export const load = () => import("./same-b.js");"#,
+            Some(json!([{"allowUnsafeDynamicCyclicDependency":true}])),
+        ),
+        (r#"export const load = () => import("./mixed-b.js");"#, Some(json!([{"maxDepth":1}]))),
+    ];
+
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, pass, fail)
+        .change_rule_path("cycles/dynamic/mixed-a.js")
+        .with_import_plugin(true)
+        .with_snapshot_suffix("dynamic")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_dynamic_import_mixed_scc_cycle() {
+    use crate::tester::Tester;
+
+    let pass: Vec<&str> = vec![];
+    let fail = vec![r#"import { a } from "./scc-a.js"; export const c = a;"#];
+
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, pass, fail)
+        .change_rule_path("cycles/dynamic/scc-c.js")
+        .with_import_plugin(true)
+        .with_snapshot_suffix("dynamic_scc")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_dynamic_import_graph_only_cycle() {
+    use crate::tester::Tester;
+
+    let fail = vec![r#"import { load } from "./graph-b.js"; export const a = load;"#];
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, Vec::<&str>::new(), fail)
+        .change_rule_path("cycles/dynamic/graph-a.js")
+        .with_import_plugin(true)
+        .with_snapshot_suffix("dynamic_graph")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_dynamic_import_typescript_wrappers_are_ignored() {
+    use crate::tester::Tester;
+
+    let pass = vec![
+        r#"export const load = () => import("./as-b.ts" as string);"#,
+        r#"export const load = () => import("./as-b.ts" satisfies string);"#,
+        r#"void import("./mixed-b.js"); export type Load = import("./as-b.ts").B;"#,
+    ];
+    let fail: Vec<&str> = vec![];
+
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, pass, fail)
+        .change_rule_path("cycles/dynamic/wrappers-a.ts")
+        .with_import_plugin(true)
+        .test();
+}
+
+#[test]
+fn test_dynamic_import_type_and_value_cycle() {
+    use serde_json::json;
+
+    use crate::tester::Tester;
+
+    let pass = vec![(
+        r#"import type { B } from "./type-b.ts";
+export type A = B;
+export const load = () => import("./type-b.ts");"#,
+        Some(json!([{"allowUnsafeDynamicCyclicDependency":true}])),
+    )];
+    let fail = vec![(
+        r#"import type { B } from "./type-b.ts";
+export type A = B;
+export const load = () => import("./type-b.ts");"#,
+        Some(json!([{"ignoreTypes":true}])),
+    )];
+
+    Tester::new(NoCycle::NAME, NoCycle::PLUGIN, pass, fail)
+        .change_rule_path("cycles/dynamic/type-a.ts")
+        .with_import_plugin(true)
+        .with_snapshot_suffix("dynamic_type")
         .test_and_snapshot();
 }
