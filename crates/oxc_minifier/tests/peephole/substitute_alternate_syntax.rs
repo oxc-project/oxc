@@ -362,13 +362,16 @@ fn test_template_string_to_string() {
 }
 
 #[test]
-#[ignore = "TODO: Function.bind to Function.call optimization not yet implemented"]
-fn test_bind_to_call() {
+#[ignore = "Calling a bound function without a receiver is not simplified to a direct call"]
+fn test_bind_without_receiver() {
     test("((function(){}).bind())()", "((function(){}))()");
+    test("((function(){}).bind())(a)", "((function(){}))(a)");
+}
+
+#[test]
+fn test_bind_to_call() {
     test("((function(){}).bind(a))()", "((function(){})).call(a)");
     test("((function(){}).bind(a,b))()", "((function(){})).call(a,b)");
-
-    test("((function(){}).bind())(a)", "((function(){}))(a)");
     test("((function(){}).bind(a))(b)", "((function(){})).call(a,b)");
     test("((function(){}).bind(a,b))(c)", "((function(){})).call(a,b,c)");
 
