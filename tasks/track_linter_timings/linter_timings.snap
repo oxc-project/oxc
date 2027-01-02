@@ -328,6 +328,7 @@ node/callback-return                                    |  62606
 node/exports-style                                      |      7
 node/global-require                                     |  62606
 node/handle-callback-err                                |  16812
+node/no-deprecated-api                                  |      7
 node/no-exports-assign                                  |  13005
 node/no-mixed-requires                                  |  31363
 node/no-new-require                                     |   1421

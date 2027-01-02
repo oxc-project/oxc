@@ -1,0 +1,273 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ node(no-deprecated-api): 'new Buffer()' was deprecated since v6.0.0. Use 'Buffer.alloc()' or 'Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const b = new Buffer('x')
+   ·           ───────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'Buffer()' was deprecated since v6.0.0. Use 'Buffer.alloc()' or 'Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const b = Buffer('x')
+   ·           ───────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'GLOBAL' was deprecated since v6.0.0. Use 'global' instead.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const g = GLOBAL
+   ·           ──────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'root' was deprecated since v6.0.0. Use 'global' instead.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const r = root
+   ·           ────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'GLOBAL' was deprecated since v6.0.0. Use 'global' instead.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const g = global.GLOBAL
+   ·           ─────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'root' was deprecated since v6.0.0. Use 'global' instead.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const r = globalThis.root
+   ·           ───────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'Intl.v8BreakIterator' was deprecated since v7.0.0, and removed in v9.0.0.
+   ╭─[no_deprecated_api.tsx:1:11]
+ 1 │ const x = Intl.v8BreakIterator
+   ·           ────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'require.extensions' was deprecated since v0.12.0. Use compiling them ahead of time instead.
+   ╭─[no_deprecated_api.tsx:1:13]
+ 1 │ const ext = require.extensions
+   ·             ──────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'process.binding' was deprecated since v10.9.0.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ process.binding('fs')
+   · ───────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'process.env.NODE_REPL_HISTORY_FILE' was deprecated since v4.0.0. Use 'NODE_REPL_HISTORY' instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ process.env.NODE_REPL_HISTORY_FILE
+   · ──────────────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'process.report.triggerReport' was deprecated since v11.12.0. Use 'process.report.writeReport()' instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ process.report.triggerReport()
+   · ────────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'Buffer()' was deprecated since v6.0.0. Use 'Buffer.alloc()' or 'Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ globalThis.Buffer('x')
+   · ──────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'new Buffer()' was deprecated since v6.0.0. Use 'Buffer.alloc()' or 'Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ new global.Buffer('x')
+   · ──────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'new Buffer()' was deprecated since v6.0.0. Use 'Buffer.alloc()' or 'Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:19]
+ 1 │ const B = Buffer; new B('x')
+   ·                   ──────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'domain' module was deprecated since v4.0.0.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ import domain from 'domain'
+   · ───────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'punycode' module was deprecated since v7.0.0. Use 'https://www.npmjs.com/package/punycode' instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ import punycode from 'node:punycode'
+   · ────────────────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'sys' module was deprecated since v0.3.0. Use 'util' module instead.
+   ╭─[no_deprecated_api.tsx:1:13]
+ 1 │ const sys = require('sys')
+   ·             ──────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'sys' module was deprecated since v0.3.0. Use 'util' module instead.
+   ╭─[no_deprecated_api.tsx:1:13]
+ 1 │ const sys = require('node:sys')
+   ·             ───────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'sys' module was deprecated since v0.3.0. Use 'util' module instead.
+   ╭─[no_deprecated_api.tsx:1:13]
+ 1 │ const sys = process.getBuiltinModule('node:sys')
+   ·             ────────────────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'util.isArray' was deprecated since v4.0.0. Use 'Array.isArray()' instead.
+   ╭─[no_deprecated_api.tsx:1:31]
+ 1 │ import util from 'node:util'; util.isArray([])
+   ·                               ────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:10]
+ 1 │ import { exists } from 'node:fs'; exists('a', () => {})
+   ·          ──────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:9]
+ 1 │ const { exists } = require('fs'); exists('a', () => {})
+   ·         ──────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'url.parse' was deprecated since v11.0.0. Use 'url.URL' constructor instead.
+   ╭─[no_deprecated_api.tsx:1:9]
+ 1 │ const { parse } = process.getBuiltinModule('node:url'); parse('x')
+   ·         ─────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'new buffer.Buffer()' was deprecated since v6.0.0. Use 'buffer.Buffer.alloc()' or 'buffer.Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:39]
+ 1 │ import { Buffer } from 'node:buffer'; new Buffer('x')
+   ·                                       ───────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'safe-buffer.Buffer()' was deprecated since v6.0.0. Use 'buffer.Buffer.alloc()' or 'buffer.Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:39]
+ 1 │ import { Buffer } from 'safe-buffer'; Buffer('x')
+   ·                                       ───────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'events.EventEmitter.listenerCount' was deprecated since v4.0.0. Use 'events.EventEmitter#listenerCount()' instead.
+   ╭─[no_deprecated_api.tsx:1:45]
+ 1 │ import { EventEmitter } from 'node:events'; EventEmitter.listenerCount(e, 'x')
+   ·                                             ──────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'zlib.Gzip()' was deprecated since v22.9.0. Use new zlib.Gzip() instead.
+   ╭─[no_deprecated_api.tsx:1:31]
+ 1 │ import zlib from 'node:zlib'; zlib.Gzip()
+   ·                               ───────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'domain' module was deprecated since v4.0.0.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ export * from 'domain'
+   · ──────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'buffer.SlowBuffer' was deprecated since v6.0.0. Use 'buffer.Buffer.allocUnsafeSlow()' instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ export * from 'buffer'
+   · ──────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:10]
+ 1 │ export { exists } from 'node:fs'
+   ·          ──────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:32]
+ 1 │ const fs = require('node:fs'); fs['exists']('a', () => {})
+   ·                                ────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:33]
+ 1 │ const fs = require('fs') || {}; fs.exists('a');
+   ·                                 ─────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:41]
+ 1 │ const fs = cond ? require('fs') : null; fs.exists('a');
+   ·                                         ─────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'sys' module was deprecated since v0.3.0. Use 'util' module instead.
+   ╭─[no_deprecated_api.tsx:1:1]
+ 1 │ (0, require)('sys')
+   · ───────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'new buffer.Buffer()' was deprecated since v6.0.0. Use 'buffer.Buffer.alloc()' or 'buffer.Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:47]
+ 1 │ let Buffer; ({ Buffer } = require('buffer')); new Buffer('x');
+   ·                                               ───────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'new buffer.Buffer()' was deprecated since v6.0.0. Use 'buffer.Buffer.alloc()' or 'buffer.Buffer.from()' instead.
+   ╭─[no_deprecated_api.tsx:1:45]
+ 1 │ let B; ({ Buffer: B } = require('buffer')); new B('x');
+   ·                                             ──────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:24]
+ 1 │ let m = require('fs'); m.exists('a'); m = require('util'); m.isArray([]);
+   ·                        ────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'util.isArray' was deprecated since v4.0.0. Use 'Array.isArray()' instead.
+   ╭─[no_deprecated_api.tsx:1:60]
+ 1 │ let m = require('fs'); m.exists('a'); m = require('util'); m.isArray([]);
+   ·                                                            ─────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:34]
+ 1 │ function f(fs = require('fs')) { fs.exists('a'); }
+   ·                                  ─────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:35]
+ 1 │ const { a = require('fs') } = {}; a.exists('x');
+   ·                                   ────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:49]
+ 1 │ let x, y; x = y = require('fs'); x.exists('a'); y.exists('b');
+   ·                                                 ────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:34]
+ 1 │ let x, y; x = y = require('fs'); x.exists('a'); y.exists('b');
+   ·                                  ────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'fs.exists' was deprecated since v4.0.0. Use 'fs.stat()' or 'fs.access()' instead.
+   ╭─[no_deprecated_api.tsx:1:8]
+ 1 │ let x; (x = require('fs')).exists('a');
+   ·        ──────────────────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'path._makeLong' was deprecated since v9.0.0.
+   ╭─[no_deprecated_api.tsx:1:26]
+ 1 │ import path from 'path'; path._makeLong('a');
+   ·                          ──────────────
+   ╰────
+
+  ⚠ node(no-deprecated-api): 'path._makeLong' was deprecated since v9.0.0.
+   ╭─[no_deprecated_api.tsx:1:26]
+ 1 │ import path from 'path'; path._makeLong('a');
+   ·                          ──────────────
+   ╰────

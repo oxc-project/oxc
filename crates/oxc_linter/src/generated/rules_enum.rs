@@ -383,6 +383,7 @@ pub use crate::rules::node::callback_return::CallbackReturn as NodeCallbackRetur
 pub use crate::rules::node::exports_style::ExportsStyle as NodeExportsStyle;
 pub use crate::rules::node::global_require::GlobalRequire as NodeGlobalRequire;
 pub use crate::rules::node::handle_callback_err::HandleCallbackErr as NodeHandleCallbackErr;
+pub use crate::rules::node::no_deprecated_api::NoDeprecatedApi as NodeNoDeprecatedApi;
 pub use crate::rules::node::no_exports_assign::NoExportsAssign as NodeNoExportsAssign;
 pub use crate::rules::node::no_mixed_requires::NoMixedRequires as NodeNoMixedRequires;
 pub use crate::rules::node::no_new_require::NoNewRequire as NodeNoNewRequire;
@@ -1754,6 +1755,7 @@ pub enum RuleEnum {
     NodeExportsStyle(NodeExportsStyle),
     NodeGlobalRequire(NodeGlobalRequire),
     NodeHandleCallbackErr(NodeHandleCallbackErr),
+    NodeNoDeprecatedApi(NodeNoDeprecatedApi),
     NodeNoExportsAssign(NodeNoExportsAssign),
     NodeNoMixedRequires(NodeNoMixedRequires),
     NodeNoNewRequire(NodeNoNewRequire),
@@ -2644,60 +2646,61 @@ const NODE_CALLBACK_RETURN_ID: usize = 832usize;
 const NODE_EXPORTS_STYLE_ID: usize = 833usize;
 const NODE_GLOBAL_REQUIRE_ID: usize = 834usize;
 const NODE_HANDLE_CALLBACK_ERR_ID: usize = 835usize;
-const NODE_NO_EXPORTS_ASSIGN_ID: usize = 836usize;
-const NODE_NO_MIXED_REQUIRES_ID: usize = 837usize;
-const NODE_NO_NEW_REQUIRE_ID: usize = 838usize;
-const NODE_NO_PATH_CONCAT_ID: usize = 839usize;
-const NODE_NO_PROCESS_ENV_ID: usize = 840usize;
-const NODE_NO_SYNC_ID: usize = 841usize;
-const NODE_NO_TOP_LEVEL_AWAIT_ID: usize = 842usize;
-const VUE_COMPONENT_DEFINITION_NAME_CASING_ID: usize = 843usize;
-const VUE_DEFINE_EMITS_DECLARATION_ID: usize = 844usize;
-const VUE_DEFINE_PROPS_DECLARATION_ID: usize = 845usize;
-const VUE_DEFINE_PROPS_DESTRUCTURING_ID: usize = 846usize;
-const VUE_MAX_PROPS_ID: usize = 847usize;
-const VUE_NEXT_TICK_STYLE_ID: usize = 848usize;
-const VUE_NO_ARROW_FUNCTIONS_IN_WATCH_ID: usize = 849usize;
-const VUE_NO_ASYNC_IN_COMPUTED_PROPERTIES_ID: usize = 850usize;
-const VUE_NO_COMPUTED_PROPERTIES_IN_DATA_ID: usize = 851usize;
-const VUE_NO_DEPRECATED_DATA_OBJECT_DECLARATION_ID: usize = 852usize;
-const VUE_NO_DEPRECATED_DELETE_SET_ID: usize = 853usize;
-const VUE_NO_DEPRECATED_DESTROYED_LIFECYCLE_ID: usize = 854usize;
-const VUE_NO_DEPRECATED_EVENTS_API_ID: usize = 855usize;
-const VUE_NO_DEPRECATED_MODEL_DEFINITION_ID: usize = 856usize;
-const VUE_NO_DEPRECATED_PROPS_DEFAULT_THIS_ID: usize = 857usize;
-const VUE_NO_DEPRECATED_VUE_CONFIG_KEYCODES_ID: usize = 858usize;
-const VUE_NO_DUPE_KEYS_ID: usize = 859usize;
-const VUE_NO_EXPORT_IN_SCRIPT_SETUP_ID: usize = 860usize;
-const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 861usize;
-const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 862usize;
-const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 863usize;
-const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 864usize;
-const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 865usize;
-const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 866usize;
-const VUE_NO_RESERVED_KEYS_ID: usize = 867usize;
-const VUE_NO_RESERVED_PROPS_ID: usize = 868usize;
-const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 869usize;
-const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 870usize;
-const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 871usize;
-const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 872usize;
-const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 873usize;
-const VUE_PROP_NAME_CASING_ID: usize = 874usize;
-const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 875usize;
-const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 876usize;
-const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 877usize;
-const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 878usize;
-const VUE_REQUIRE_PROP_TYPES_ID: usize = 879usize;
-const VUE_REQUIRE_RENDER_RETURN_ID: usize = 880usize;
-const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 881usize;
-const VUE_REQUIRE_TYPED_REF_ID: usize = 882usize;
-const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 883usize;
-const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 884usize;
-const VUE_VALID_DEFINE_EMITS_ID: usize = 885usize;
-const VUE_VALID_DEFINE_OPTIONS_ID: usize = 886usize;
-const VUE_VALID_DEFINE_PROPS_ID: usize = 887usize;
-const VUE_VALID_NEXT_TICK_ID: usize = 888usize;
-static RULE_NAMES: [&str; 889usize] = [
+const NODE_NO_DEPRECATED_API_ID: usize = 836usize;
+const NODE_NO_EXPORTS_ASSIGN_ID: usize = 837usize;
+const NODE_NO_MIXED_REQUIRES_ID: usize = 838usize;
+const NODE_NO_NEW_REQUIRE_ID: usize = 839usize;
+const NODE_NO_PATH_CONCAT_ID: usize = 840usize;
+const NODE_NO_PROCESS_ENV_ID: usize = 841usize;
+const NODE_NO_SYNC_ID: usize = 842usize;
+const NODE_NO_TOP_LEVEL_AWAIT_ID: usize = 843usize;
+const VUE_COMPONENT_DEFINITION_NAME_CASING_ID: usize = 844usize;
+const VUE_DEFINE_EMITS_DECLARATION_ID: usize = 845usize;
+const VUE_DEFINE_PROPS_DECLARATION_ID: usize = 846usize;
+const VUE_DEFINE_PROPS_DESTRUCTURING_ID: usize = 847usize;
+const VUE_MAX_PROPS_ID: usize = 848usize;
+const VUE_NEXT_TICK_STYLE_ID: usize = 849usize;
+const VUE_NO_ARROW_FUNCTIONS_IN_WATCH_ID: usize = 850usize;
+const VUE_NO_ASYNC_IN_COMPUTED_PROPERTIES_ID: usize = 851usize;
+const VUE_NO_COMPUTED_PROPERTIES_IN_DATA_ID: usize = 852usize;
+const VUE_NO_DEPRECATED_DATA_OBJECT_DECLARATION_ID: usize = 853usize;
+const VUE_NO_DEPRECATED_DELETE_SET_ID: usize = 854usize;
+const VUE_NO_DEPRECATED_DESTROYED_LIFECYCLE_ID: usize = 855usize;
+const VUE_NO_DEPRECATED_EVENTS_API_ID: usize = 856usize;
+const VUE_NO_DEPRECATED_MODEL_DEFINITION_ID: usize = 857usize;
+const VUE_NO_DEPRECATED_PROPS_DEFAULT_THIS_ID: usize = 858usize;
+const VUE_NO_DEPRECATED_VUE_CONFIG_KEYCODES_ID: usize = 859usize;
+const VUE_NO_DUPE_KEYS_ID: usize = 860usize;
+const VUE_NO_EXPORT_IN_SCRIPT_SETUP_ID: usize = 861usize;
+const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 862usize;
+const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 863usize;
+const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 864usize;
+const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 865usize;
+const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 866usize;
+const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 867usize;
+const VUE_NO_RESERVED_KEYS_ID: usize = 868usize;
+const VUE_NO_RESERVED_PROPS_ID: usize = 869usize;
+const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 870usize;
+const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 871usize;
+const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 872usize;
+const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 873usize;
+const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 874usize;
+const VUE_PROP_NAME_CASING_ID: usize = 875usize;
+const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 876usize;
+const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 877usize;
+const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 878usize;
+const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 879usize;
+const VUE_REQUIRE_PROP_TYPES_ID: usize = 880usize;
+const VUE_REQUIRE_RENDER_RETURN_ID: usize = 881usize;
+const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 882usize;
+const VUE_REQUIRE_TYPED_REF_ID: usize = 883usize;
+const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 884usize;
+const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 885usize;
+const VUE_VALID_DEFINE_EMITS_ID: usize = 886usize;
+const VUE_VALID_DEFINE_OPTIONS_ID: usize = 887usize;
+const VUE_VALID_DEFINE_PROPS_ID: usize = 888usize;
+const VUE_VALID_NEXT_TICK_ID: usize = 889usize;
+static RULE_NAMES: [&str; 890usize] = [
     ImportConsistentTypeSpecifierStyle::NAME,
     ImportDefault::NAME,
     ImportExport::NAME,
@@ -3534,6 +3537,7 @@ static RULE_NAMES: [&str; 889usize] = [
     NodeExportsStyle::NAME,
     NodeGlobalRequire::NAME,
     NodeHandleCallbackErr::NAME,
+    NodeNoDeprecatedApi::NAME,
     NodeNoExportsAssign::NAME,
     NodeNoMixedRequires::NAME,
     NodeNoNewRequire::NAME,
@@ -4565,6 +4569,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NODE_EXPORTS_STYLE_ID,
             Self::NodeGlobalRequire(_) => NODE_GLOBAL_REQUIRE_ID,
             Self::NodeHandleCallbackErr(_) => NODE_HANDLE_CALLBACK_ERR_ID,
+            Self::NodeNoDeprecatedApi(_) => NODE_NO_DEPRECATED_API_ID,
             Self::NodeNoExportsAssign(_) => NODE_NO_EXPORTS_ASSIGN_ID,
             Self::NodeNoMixedRequires(_) => NODE_NO_MIXED_REQUIRES_ID,
             Self::NodeNoNewRequire(_) => NODE_NO_NEW_REQUIRE_ID,
@@ -5649,6 +5654,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NodeExportsStyle::CATEGORY,
             Self::NodeGlobalRequire(_) => NodeGlobalRequire::CATEGORY,
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::CATEGORY,
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::CATEGORY,
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::CATEGORY,
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::CATEGORY,
             Self::NodeNoNewRequire(_) => NodeNoNewRequire::CATEGORY,
@@ -6667,6 +6673,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NodeExportsStyle::FIX,
             Self::NodeGlobalRequire(_) => NodeGlobalRequire::FIX,
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::FIX,
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::FIX,
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::FIX,
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::FIX,
             Self::NodeNoNewRequire(_) => NodeNoNewRequire::FIX,
@@ -7963,6 +7970,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NodeExportsStyle::documentation(),
             Self::NodeGlobalRequire(_) => NodeGlobalRequire::documentation(),
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::documentation(),
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::documentation(),
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::documentation(),
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::documentation(),
             Self::NodeNoNewRequire(_) => NodeNoNewRequire::documentation(),
@@ -10454,6 +10462,8 @@ impl RuleEnum {
                 .or_else(|| NodeGlobalRequire::schema(generator)),
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::config_schema(generator)
                 .or_else(|| NodeHandleCallbackErr::schema(generator)),
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::config_schema(generator)
+                .or_else(|| NodeNoDeprecatedApi::schema(generator)),
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::config_schema(generator)
                 .or_else(|| NodeNoExportsAssign::schema(generator)),
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::config_schema(generator)
@@ -11445,6 +11455,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => "node",
             Self::NodeGlobalRequire(_) => "node",
             Self::NodeHandleCallbackErr(_) => "node",
+            Self::NodeNoDeprecatedApi(_) => "node",
             Self::NodeNoExportsAssign(_) => "node",
             Self::NodeNoMixedRequires(_) => "node",
             Self::NodeNoNewRequire(_) => "node",
@@ -12557,6 +12568,9 @@ impl RuleEnum {
             Self::NodeHandleCallbackErr(_) => {
                 Ok(Self::NodeHandleCallbackErr(NodeHandleCallbackErr::from_configuration(value)?))
             }
+            Self::NodeNoDeprecatedApi(_) => {
+                Ok(Self::NodeNoDeprecatedApi(NodeNoDeprecatedApi::from_configuration(value)?))
+            }
             Self::NodeNoMixedRequires(_) => {
                 Ok(Self::NodeNoMixedRequires(NodeNoMixedRequires::from_configuration(value)?))
             }
@@ -13493,6 +13507,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(rule) => rule.run(node, ctx),
             Self::NodeGlobalRequire(rule) => rule.run(node, ctx),
             Self::NodeHandleCallbackErr(rule) => rule.run(node, ctx),
+            Self::NodeNoDeprecatedApi(rule) => rule.run(node, ctx),
             Self::NodeNoExportsAssign(rule) => rule.run(node, ctx),
             Self::NodeNoMixedRequires(rule) => rule.run(node, ctx),
             Self::NodeNoNewRequire(rule) => rule.run(node, ctx),
@@ -14399,6 +14414,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(rule) => rule.run_once(ctx),
             Self::NodeGlobalRequire(rule) => rule.run_once(ctx),
             Self::NodeHandleCallbackErr(rule) => rule.run_once(ctx),
+            Self::NodeNoDeprecatedApi(rule) => rule.run_once(ctx),
             Self::NodeNoExportsAssign(rule) => rule.run_once(ctx),
             Self::NodeNoMixedRequires(rule) => rule.run_once(ctx),
             Self::NodeNoNewRequire(rule) => rule.run_once(ctx),
@@ -15303,6 +15319,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(rule) => rule.should_run(ctx),
             Self::NodeGlobalRequire(rule) => rule.should_run(ctx),
             Self::NodeHandleCallbackErr(rule) => rule.should_run(ctx),
+            Self::NodeNoDeprecatedApi(rule) => rule.should_run(ctx),
             Self::NodeNoExportsAssign(rule) => rule.should_run(ctx),
             Self::NodeNoMixedRequires(rule) => rule.should_run(ctx),
             Self::NodeNoNewRequire(rule) => rule.should_run(ctx),
@@ -16339,6 +16356,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NodeExportsStyle::FLAGS,
             Self::NodeGlobalRequire(_) => NodeGlobalRequire::FLAGS,
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::FLAGS,
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::FLAGS,
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::FLAGS,
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::FLAGS,
             Self::NodeNoNewRequire(_) => NodeNoNewRequire::FLAGS,
@@ -17429,6 +17447,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NodeExportsStyle::VERSION,
             Self::NodeGlobalRequire(_) => NodeGlobalRequire::VERSION,
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::VERSION,
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::VERSION,
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::VERSION,
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::VERSION,
             Self::NodeNoNewRequire(_) => NodeNoNewRequire::VERSION,
@@ -18452,6 +18471,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(_) => NodeExportsStyle::INFO,
             Self::NodeGlobalRequire(_) => NodeGlobalRequire::INFO,
             Self::NodeHandleCallbackErr(_) => NodeHandleCallbackErr::INFO,
+            Self::NodeNoDeprecatedApi(_) => NodeNoDeprecatedApi::INFO,
             Self::NodeNoExportsAssign(_) => NodeNoExportsAssign::INFO,
             Self::NodeNoMixedRequires(_) => NodeNoMixedRequires::INFO,
             Self::NodeNoNewRequire(_) => NodeNoNewRequire::INFO,
@@ -19354,6 +19374,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(rule) => rule.types_info(),
             Self::NodeGlobalRequire(rule) => rule.types_info(),
             Self::NodeHandleCallbackErr(rule) => rule.types_info(),
+            Self::NodeNoDeprecatedApi(rule) => rule.types_info(),
             Self::NodeNoExportsAssign(rule) => rule.types_info(),
             Self::NodeNoMixedRequires(rule) => rule.types_info(),
             Self::NodeNoNewRequire(rule) => rule.types_info(),
@@ -20247,6 +20268,7 @@ impl RuleEnum {
             Self::NodeExportsStyle(rule) => rule.run_info(),
             Self::NodeGlobalRequire(rule) => rule.run_info(),
             Self::NodeHandleCallbackErr(rule) => rule.run_info(),
+            Self::NodeNoDeprecatedApi(rule) => rule.run_info(),
             Self::NodeNoExportsAssign(rule) => rule.run_info(),
             Self::NodeNoMixedRequires(rule) => rule.run_info(),
             Self::NodeNoNewRequire(rule) => rule.run_info(),
@@ -21280,6 +21302,7 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::NodeExportsStyle(NodeExportsStyle::default()),
         RuleEnum::NodeGlobalRequire(NodeGlobalRequire::default()),
         RuleEnum::NodeHandleCallbackErr(NodeHandleCallbackErr::default()),
+        RuleEnum::NodeNoDeprecatedApi(NodeNoDeprecatedApi::default()),
         RuleEnum::NodeNoExportsAssign(NodeNoExportsAssign::default()),
         RuleEnum::NodeNoMixedRequires(NodeNoMixedRequires::default()),
         RuleEnum::NodeNoNewRequire(NodeNoNewRequire::default()),
