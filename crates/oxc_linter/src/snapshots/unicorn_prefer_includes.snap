@@ -203,3 +203,17 @@ source: crates/oxc_linter/src/tester.rs
    ·                  ────
    ╰────
   help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:46]
+ 1 │ const LEVELS = ['A1', 'A2'] as const; LEVELS.some((level) => level === 'A1')
+   ·                                              ────
+   ╰────
+  help: Replace the equality check with `includes()`.
+
+  ⚠ unicorn(prefer-includes): Prefer `includes()` over `some()` for simple equality checks.
+   ╭─[prefer_includes.tsx:1:19]
+ 1 │ (['A1'] as const).some((level) => level === 'A1')
+   ·                   ────
+   ╰────
+  help: Replace the equality check with `includes()`.
