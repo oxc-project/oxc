@@ -7,7 +7,7 @@ use oxc_ast::{
 use oxc_semantic::{JSDoc, JSDocTag, Semantic};
 use oxc_span::Span;
 
-use crate::{AstNode, config::JSDocPluginSettings};
+use crate::{AstNode, config::JSDocPluginSettings, context::LintContext};
 
 pub const CUSTOM_SKIP_TAG_NAMES: [&str; 6] =
     ["abstract", "class", "constructor", "interface", "type", "virtual"];
@@ -45,6 +45,121 @@ where
     }
 
     None
+}
+
+/// Skips JSDoc continuation prefixes and leading whitespace.
+pub fn first_jsdoc_content(mut text: &str) -> &str {
+    loop {
+        text = text.trim_start_matches(|c: char| c.is_whitespace() && c != '\n');
+        let Some(next) = text.strip_prefix('\n') else { return text };
+        text = next.trim_start_matches(|c: char| c.is_whitespace() && c != '\n');
+        text = text.strip_prefix('*').unwrap_or(text);
+    }
+}
+
+fn template_name_len(line: &str) -> usize {
+    let mut brackets = 0u32;
+    let mut previous = ' ';
+    for (offset, ch) in line.char_indices() {
+        match ch {
+            '[' => brackets += 1,
+            ']' => brackets = brackets.saturating_sub(1),
+            c if brackets == 0
+                && c.is_whitespace()
+                && previous != ','
+                && !previous.is_whitespace() =>
+            {
+                return offset;
+            }
+            _ => {}
+        }
+        previous = ch;
+    }
+    line.len()
+}
+
+fn has_inline_link(line: &str) -> bool {
+    let mut rest = line;
+    while let Some(index) = rest.find("{@link") {
+        rest = &rest[index + "{@link".len()..];
+        if rest.find('}').is_some_and(|end| end > 0) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Returns the raw description after a tag's optional type and name, and whether it has a name.
+/// Keeps the original spelling, spacing, and line prefixes so callers can fix the source.
+pub fn jsdoc_tag_description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bool)> {
+    let name = tag.kind.parsed();
+    let body = ctx.source_range(tag.comment().span);
+    let content = first_jsdoc_content(body);
+    if content.is_empty() {
+        return None;
+    }
+    let description_only = matches!(
+        name,
+        "default"
+            | "defaultvalue"
+            | "description"
+            | "example"
+            | "file"
+            | "fileoverview"
+            | "license"
+            | "overview"
+            | "summary"
+    );
+    let no_type = description_only || name == "see";
+    let no_name = description_only
+        || matches!(
+            name,
+            "access"
+                | "author"
+                | "exception"
+                | "kind"
+                | "return"
+                | "returns"
+                | "since"
+                | "throws"
+                | "version"
+                | "variation"
+        )
+        || (name == "see" && body.lines().next().is_some_and(has_inline_link));
+
+    let body_span = Span::new(tag.span.end - u32::try_from(content.len()).unwrap(), tag.span.end);
+    let trimmed_tag = JSDocTag::new(tag.kind, content, body_span);
+    let ty = (!no_type && content.starts_with('{')).then(|| trimmed_tag.r#type()).flatten();
+    let has_type = ty.is_some();
+    let rest = ty.map_or(body, |ty| ctx.source_range(Span::new(ty.span.end, tag.span.end)));
+    let name_and_description = if has_type {
+        first_jsdoc_content(rest)
+    } else {
+        rest.trim_start_matches(|c: char| c.is_whitespace() && c != '\n')
+    };
+    let first_line = name_and_description.split('\n').next().unwrap_or_default();
+    let name_len = if no_name || first_line.trim().is_empty() {
+        0
+    } else if name == "template" {
+        template_name_len(first_line)
+    } else if let Some(end_quote) = first_line.strip_prefix('"').and_then(|line| line.find('"')) {
+        end_quote + 2
+    } else {
+        let mut brackets = 0u32;
+        first_line
+            .char_indices()
+            .find_map(|(index, ch)| {
+                match ch {
+                    '[' => brackets += 1,
+                    ']' => brackets = brackets.saturating_sub(1),
+                    c if brackets == 0 && c.is_whitespace() => return Some(index),
+                    _ => {}
+                }
+                None
+            })
+            .unwrap_or(first_line.len())
+    };
+    Some((&name_and_description[name_len..], name_len > 0))
 }
 
 /// JSDoc is often attached on the parent node of a function.

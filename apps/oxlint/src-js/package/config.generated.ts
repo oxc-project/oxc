@@ -109,6 +109,7 @@ export type TestCaseName = "it" | "test";
 export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unknown";
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
+export type EscapeStyle = "backslash" | "backticks";
 export type AsteriskPrefixStyle = "always" | "never" | "any";
 export type HyphenTags =
   | {
@@ -438,6 +439,7 @@ export type CaseType2 = "camelCase" | "snake_case";
 export type AllowYoda = "never" | "always";
 export type OxlintOverrides = OxlintOverride[];
 export type JestVersionSchema = number | string;
+export type JSDocMode = "typescript" | "jsdoc" | "closure" | "permissive";
 export type TagNamePreference =
   | string
   | {
@@ -1058,6 +1060,7 @@ export interface DummyRuleMap {
   "jsdoc/check-property-names"?: RuleNoConfig;
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
+  "jsdoc/escape-inline-tags"?: RuleNoConfig | [AllowWarnDeny, EscapeInlineTagsConfig];
   "jsdoc/implements-on-classes"?: RuleNoConfig;
   "jsdoc/no-bad-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBadBlocksConfig];
   "jsdoc/no-blank-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBlankBlocks];
@@ -1916,6 +1919,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ValidExpectConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
+    | [AllowWarnDeny, EscapeInlineTagsConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
     | [AllowWarnDeny, NoBlankBlocks]
     | [AllowWarnDeny, NoDefaultsConfig]
@@ -2988,6 +2992,20 @@ export interface EmptyTagsConfig {
    * Additional tags to check for their descriptions.
    */
   tags?: string[];
+}
+export interface EscapeInlineTagsConfig {
+  /**
+   * Tag names that may appear unescaped in descriptions, without the `@` prefix.
+   */
+  allowedInlineTags?: string[];
+  /**
+   * Offer an automatic fix for unescaped tags.
+   */
+  enableFixer?: boolean;
+  /**
+   * Escape the `@` with a backslash or enclose the whole tag in backticks.
+   */
+  fixType?: EscapeStyle;
 }
 export interface NoBadBlocksConfig {
   /**
@@ -7421,6 +7439,10 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   implementsReplacesDocs?: boolean;
+  /**
+   * JSDoc syntax mode. Defaults to `"typescript"`.
+   */
+  mode?: JSDocMode;
   /**
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */

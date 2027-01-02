@@ -11,7 +11,10 @@ use oxc_span::Span;
 use crate::{
     context::LintContext,
     rule::{Rule, TupleRuleConfig},
-    utils::{AlwaysNever, should_ignore_as_internal, should_ignore_as_private},
+    utils::{
+        AlwaysNever, first_jsdoc_content, jsdoc_tag_description, should_ignore_as_internal,
+        should_ignore_as_private,
+    },
 };
 
 fn missing_hyphen_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
@@ -147,121 +150,9 @@ impl Rule for RequireHyphenBeforeParamDescription {
     }
 }
 
-fn first_content(mut text: &str) -> &str {
-    loop {
-        text = text.trim_start_matches(|c: char| c.is_whitespace() && c != '\n');
-        let Some(next) = text.strip_prefix('\n') else { return text };
-        text = next.trim_start_matches(|c: char| c.is_whitespace() && c != '\n');
-        text = text.strip_prefix('*').unwrap_or(text);
-    }
-}
-
-fn template_name_len(line: &str) -> usize {
-    let mut brackets = 0u32;
-    let mut previous = ' ';
-    for (offset, ch) in line.char_indices() {
-        match ch {
-            '[' => brackets += 1,
-            ']' => brackets = brackets.saturating_sub(1),
-            c if brackets == 0
-                && c.is_whitespace()
-                && previous != ','
-                && !previous.is_whitespace() =>
-            {
-                return offset;
-            }
-            _ => {}
-        }
-        previous = ch;
-    }
-    line.len()
-}
-
-fn has_inline_link(line: &str) -> bool {
-    let mut rest = line;
-    while let Some(index) = rest.find("{@link") {
-        rest = &rest[index + "{@link".len()..];
-        if rest.find('}').is_some_and(|end| end > 0) {
-            return true;
-        }
-    }
-    false
-}
-
-fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bool)> {
-    let name = tag.kind.parsed();
-    let body = ctx.source_range(tag.comment().span);
-    let content = first_content(body);
-    if content.is_empty() {
-        return None;
-    }
-    let description_only = matches!(
-        name,
-        "default"
-            | "defaultvalue"
-            | "description"
-            | "example"
-            | "file"
-            | "fileoverview"
-            | "license"
-            | "overview"
-            | "summary"
-    );
-    let no_type = description_only || name == "see";
-    let no_name = description_only
-        || matches!(
-            name,
-            "access"
-                | "author"
-                | "exception"
-                | "kind"
-                | "return"
-                | "returns"
-                | "since"
-                | "throws"
-                | "version"
-                | "variation"
-        )
-        || (name == "see" && body.lines().next().is_some_and(has_inline_link));
-
-    let body_span = Span::new(tag.span.end - u32::try_from(content.len()).unwrap(), tag.span.end);
-    let trimmed_tag = JSDocTag::new(tag.kind, content, body_span);
-    let ty = (!no_type && content.starts_with('{')).then(|| trimmed_tag.r#type()).flatten();
-    let has_type = ty.is_some();
-    let rest = ty.map_or(body, |ty| ctx.source_range(Span::new(ty.span.end, tag.span.end)));
-    let name_and_description = if has_type {
-        first_content(rest)
-    } else {
-        rest.trim_start_matches(|c: char| c.is_whitespace() && c != '\n')
-    };
-    let first_line = name_and_description.split('\n').next().unwrap_or_default();
-    let name_len = if no_name || first_line.trim().is_empty() {
-        0
-    } else if name == "template" {
-        template_name_len(first_line)
-    } else if let Some(end_quote) = first_line.strip_prefix('"').and_then(|line| line.find('"')) {
-        end_quote + 2
-    } else {
-        let mut brackets = 0u32;
-        first_line
-            .char_indices()
-            .find_map(|(index, ch)| {
-                match ch {
-                    '[' => brackets += 1,
-                    ']' => brackets = brackets.saturating_sub(1),
-                    c if brackets == 0 && c.is_whitespace() => return Some(index),
-                    _ => {}
-                }
-                None
-            })
-            .unwrap_or(first_line.len())
-    };
-    Some((&name_and_description[name_len..], name_len > 0))
-}
-
 fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) {
-    let Some((after_name, has_name)) = description(tag, ctx) else { return };
-    let text = first_content(after_name);
+    let Some((after_name, has_name)) = jsdoc_tag_description(tag, ctx) else { return };
+    let text = first_jsdoc_content(after_name);
     if text.is_empty() {
         return;
     }
@@ -271,7 +162,7 @@ fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) {
     let hyphen_newline = text
         .strip_prefix('-')
         .and_then(|rest| rest.strip_prefix('\n').or_else(|| rest.strip_prefix("\r\n")))
-        .is_some_and(|rest| rest.contains('\n') || !first_content(&text[1..]).is_empty());
+        .is_some_and(|rest| rest.contains('\n') || !first_jsdoc_content(&text[1..]).is_empty());
     if let Some(rest) = text.strip_prefix('-') {
         if *mode == AlwaysNever::Always && !hyphen_newline {
             return;
