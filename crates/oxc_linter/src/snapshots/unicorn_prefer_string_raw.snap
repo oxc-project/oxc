@@ -169,3 +169,221 @@ source: crates/oxc_linter/src/tester.rs
    ·                    ──────
    ╰────
   help: Replace `' \\t'` with `String.raw` \t``.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:12]
+ 1 │ class C { ['a\\b'] = 1 }
+   ·            ──────
+   ╰────
+  help: Replace `'a\\b'` with `String.raw`a\b``.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:12]
+ 1 │ class C { ['a\\b']() {} }
+   ·            ──────
+   ╰────
+  help: Replace `'a\\b'` with `String.raw`a\b``.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:21]
+ 1 │ class C { accessor ['a\\b'] = 1 }
+   ·                     ──────
+   ╰────
+  help: Replace `'a\\b'` with `String.raw`a\b``.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:8]
+ 1 │ expect('a\\b').toMatchInlineSnapshot("")
+   ·        ──────
+   ╰────
+  help: Replace `'a\\b'` with `String.raw`a\b``.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:8]
+ 1 │ expect(`a\\b`).toMatchInlineSnapshot(``)
+   ·        ──────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = `a\\b`
+   ·     ──────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:21]
+ 1 │ function a() {return`a\\b${foo}cd`}
+   ·                     ──────────────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:7]
+ 1 │ a = {[`a\\b${foo}cd${foo.bar}e\\f`]: b}
+   ·       ────────────────────────────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = `a${foo}${foo.bar}b\\c`
+   ·     ───────────────────────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = `a\\b${"c\\d"}e`
+   ·     ────────────────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:12]
+ 1 │ a = `a\\b${"c\\d"}e`
+   ·            ──────
+   ╰────
+  help: Replace `"c\\d"` with `String.raw`c\d``.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ ╭─▶ a = `\\a
+ 2 │ ╰─▶ b`
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): `String.raw` should be used to avoid escaping `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = `a\\b${ foo /* bar */}c\\d`
+   ·     ───────────────────────────
+   ╰────
+  help: Use `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`abc`
+   ·     ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`ab${foo}cd`
+   ·     ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`ab"c`
+   ·     ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`ab'c`
+   ·     ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`ab
+   ·     ──────────
+ 2 │ c`
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`abc`
+   ·     ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:5]
+ 1 │ a = String.raw`ab c`
+   ·     ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:2:1]
+ 1 │ a
+ 2 │ String.raw`abc`
+   · ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:2:1]
+ 1 │ a
+ 2 │ String.raw`a${b}`
+   · ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:25]
+ 1 │ function foo() { return String.raw`abc` }
+   ·                         ──────────
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:25]
+ 1 │ function foo() { return String.raw
+   ·                         ──────────
+ 2 │ `abc` }
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:26]
+ 1 │ function foo() { return (String.raw
+   ·                          ──────────
+ 2 │ `abc`) }
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:25]
+ 1 │ function foo() { return (String.raw)
+   ·                         ────────────
+ 2 │ `abc` }
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:31]
+ 1 │ function read(ready) { return String.raw
+   ·                               ──────────
+ 2 │ `x` && ready; }
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:30]
+ 1 │ function read(ready) { throw String.raw
+   ·                              ──────────
+ 2 │ `x` && ready; }
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:31]
+ 1 │ function* read(ready) { yield String.raw
+   ·                               ──────────
+ 2 │ `x` && ready; }
+   ╰────
+  help: Remove unnecessary `String.raw`.
+
+  ⚠ unicorn(prefer-string-raw): Using `String.raw` is unnecessary as the string does not contain any `\`.
+   ╭─[prefer_string_raw.tsx:1:1]
+ 1 │ String /* keep */ .raw`abc`;
+   · ──────────────────────
+   ╰────
