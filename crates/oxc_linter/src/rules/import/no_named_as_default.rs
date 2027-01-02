@@ -87,6 +87,9 @@ impl Rule for NoNamedAsDefault {
             };
 
             let specifier = import_entry.module_request.name();
+            if specifier.contains('?') {
+                continue;
+            }
             let Some(remote_module_record) = module_record.get_loaded_module(specifier) else {
                 continue;
             };
@@ -186,6 +189,7 @@ fn test() {
         r#"import bar, { foo } from "./bar";"#,
         r#"import source foo from "./bar";"#,
         r#"import bar, { foo } from "./empty-folder";"#,
+        r#"import foo from "./bar?worker";"#,
         // unsupported syntax
         // r#"export default from "./bar";"#,
         r#"import bar, { foo } from "./export-default-string-and-named""#,

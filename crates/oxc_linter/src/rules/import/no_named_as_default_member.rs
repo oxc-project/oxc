@@ -83,6 +83,9 @@ impl Rule for NoNamedAsDefaultMember {
             };
 
             let specifier = import_entry.module_request.name();
+            if specifier.contains('?') {
+                continue;
+            }
             let Some(remote_module_record) = module_record.get_loaded_module(specifier) else {
                 continue;
             };
@@ -180,6 +183,7 @@ fn test() {
 
     let pass = vec![
         r#"import baz, {a} from "./named-exports""#,
+        r#"import baz from "./named-exports?worker"; const a = baz.a;"#,
         r#"import baz from "./named-exports"; const jjj = bar.jjj"#,
         r#"import {a} from "./named-exports"; const baz = a.baz"#,
         r#"import baz from "./default_export_default_property"; const d = baz.default;"#,
