@@ -143,7 +143,7 @@ TextEdit: TextEdit {
             character: 52,
         },
     },
-    new_text: " no-console",
+    new_text: ", no-console",
 }
 
 
