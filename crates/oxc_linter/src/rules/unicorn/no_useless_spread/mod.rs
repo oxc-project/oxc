@@ -4,14 +4,14 @@ use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayExpression, ArrayExpressionElement, CallExpression, Expression, NewExpression,
-        ObjectExpression, ObjectPropertyKind, SpreadElement,
+        Argument, ArrayExpression, ArrayExpressionElement, CallExpression, Expression,
+        NewExpression, ObjectExpression, ObjectPropertyKind, SpreadElement,
     },
     builder::DummyAstBuilder,
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::ScopeId;
+use oxc_semantic::{IsGlobalReference, ScopeId};
 use oxc_span::{GetSpan, SPAN, Span};
 use oxc_str::static_ident;
 
@@ -38,6 +38,14 @@ fn spread_in_arguments(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Using a spread operator here creates a new array unnecessarily.")
         .with_help("Pass arguments directly instead of spreading an array.")
         .with_label(span)
+}
+
+fn spread_in_collection_constructor(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(
+        "Spreading an iterable passes its elements as separate constructor arguments.",
+    )
+    .with_help("Pass the intended iterable as a single argument to the collection constructor.")
+    .with_label(span)
 }
 
 fn iterable_to_array(span: Span, ctor_name: &str) -> OxcDiagnostic {
@@ -90,6 +98,7 @@ declare_oxc_lint!(
     ///   - Spread an array literal as arguments of a call or a `new` call
     ///   - Spread an object literal as properties of an object literal
     ///   - Use spread syntax to clone an array created inline
+    ///   - Spread an iterable as the sole argument to a Map or Set constructor
     ///
     /// ### Why is this bad?
     ///
@@ -118,6 +127,8 @@ declare_oxc_lint!(
     /// ```javascript
     /// const array = [firstElement, ...[secondElement], thirdElement];
     ///
+    /// new Set(...iterable);
+    ///
     /// await Promise.all([...iterable])
     ///
     /// for (const foo of [...set]);
@@ -134,6 +145,8 @@ declare_oxc_lint!(
     /// Examples of **correct** code for this rule:
     /// ```javascript
     /// const array = [firstElement, secondElement, thirdElement];
+    ///
+    /// new Set(iterable);
     ///
     /// await Promise.all(iterable);
     ///
@@ -161,6 +174,17 @@ impl Rule for NoUselessSpread {
         let literal = match node.kind() {
             AstKind::ArrayExpression(array) => SpreadLiteral::Array(array),
             AstKind::ObjectExpression(object) => SpreadLiteral::Object(object),
+            AstKind::NewExpression(new_expr) => {
+                if let [Argument::SpreadElement(spread)] = new_expr.arguments.as_slice()
+                    && is_new_map_or_set_with_iterable(new_expr)
+                    && new_expr.callee.without_parentheses().is_global_reference(ctx.scoping())
+                    // Array literals are already checked by check_useless_spread_in_list.
+                    && !matches!(spread.argument.without_parentheses(), Expression::ArrayExpression(_))
+                {
+                    ctx.diagnostic(spread_in_collection_constructor(spread.span));
+                }
+                return;
+            }
             _ => return,
         };
 
@@ -608,7 +632,11 @@ fn test() {
         r"new foo.Map([...iterable])",
         r"new Map([...iterable], extraArgument)",
         r"new Map()",
-        r"new Map(...iterable)",
+        r"new Map(iterable)",
+        r"new Set(...iterable, extraArgument)",
+        r"new foo.Map(...iterable)",
+        r"new OtherSet(...iterable)",
+        r"function make(Set) { return new Set(...items); }",
         r"new Map([,...iterable])",
         r"new Map([...iterable, extraElement])",
         r"new Map({...iterable})",
@@ -751,6 +779,10 @@ fn test() {
         r"({[a]:1, ...{[a]: 2}})",
         r"Promise.all(...[...iterable])",
         r"new Map(...[...iterable])",
+        r"new Set(...iterable)",
+        r"new Map(...iterable)",
+        r"new WeakSet(...items)",
+        r"new WeakMap(...entries)",
         r"const map = new Map([...iterable])",
         r"const weakMap = new WeakMap([...iterable])",
         r"const set = new Set([...iterable])",
