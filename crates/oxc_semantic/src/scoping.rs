@@ -118,6 +118,13 @@ impl Default for Scoping {
 }
 
 impl Scoping {
+    /// Get the number of allocations and reallocations made in the scoping arena.
+    #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
+    #[doc(hidden)]
+    pub fn allocator_allocation_stats(&self) -> (usize, usize) {
+        self.cell.allocator_allocation_stats()
+    }
+
     /// Create an empty [`Scoping`] with capacity for the given number of symbols, references and scopes.
     ///
     /// For a small file, the arena which holds symbol names, bindings, and resolved references is created
@@ -223,9 +230,10 @@ impl Scoping {
 /// It takes `&mut self`, which guarantees exclusive access to `ScopingCell`. Therefore, no other code
 /// (on any thread) can simultaneously have access to the `Allocator` during a call to `with_dependent_mut`.
 ///
-/// `allocator_used_bytes` obtains an `&Allocator` reference internally, without taking `&mut self`.
-/// But it doesn't mutate the `Allocator` in any way, and it doesn't expose the `&Allocator` to user.
-/// By taking `&self`, it guarantees that `with_dependent_mut` cannot be called at the same time.
+/// `allocator_used_bytes` and `allocator_allocation_stats` obtain an `&Allocator` reference internally,
+/// without taking `&mut self`. But they don't mutate the `Allocator` in any way, and don't expose
+/// the `&Allocator` to the user.
+/// By taking `&self`, they guarantee that `with_dependent_mut` cannot be called at the same time.
 ///
 /// ### `Send`
 ///
@@ -293,8 +301,8 @@ mod scoping_cell {
             // time as `with_dependent_mut` (or within `with_dependent_mut`'s callback closure).
             //
             // Therefore, the only other references to `&Allocator` which can be held at this point
-            // are in other calls to this method on other threads.
-            // `used_bytes` does not perform allocations, or mutate the `Allocator` in any way.
+            // are in other calls to this method or `allocator_allocation_stats` on other threads.
+            // Neither performs allocations or mutates the `Allocator` in any way.
             // So it's fine if 2 threads are calling this method simultaneously, because they're
             // both performing read-only actions.
             //
@@ -305,6 +313,14 @@ mod scoping_cell {
             // So there's no way for simultaneous usage of `borrow_dependent` on another thread to break
             // the guarantee that no mutation of the `Allocator` can occur during this method.
             self.0.borrow_owner().used_bytes()
+        }
+
+        /// Get the number of allocations and reallocations made in the [`Allocator`].
+        #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
+        #[inline(always)]
+        pub fn allocator_allocation_stats(&self) -> (usize, usize) {
+            // Like `allocator_used_bytes`, this only reads the allocator without exposing it.
+            self.0.borrow_owner().get_allocation_stats()
         }
 
         /// Consume [`ScopingCell`] and return the [`Allocator`] it contains.

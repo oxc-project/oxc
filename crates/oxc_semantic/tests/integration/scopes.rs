@@ -27,6 +27,29 @@ fn test_only_program() {
 }
 
 #[test]
+#[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
+fn test_scoping_allocator_allocation_stats() {
+    use oxc_allocator::Allocator;
+    use oxc_parser::Source;
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::SourceType;
+
+    let allocator = Allocator::default();
+    let parsed = Source::from_str("let x; x; x; x; x; x;", SourceType::mjs(), &allocator).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let parser_stats = allocator.get_allocation_stats();
+
+    let semantic = SemanticBuilder::new().build(&parsed.program);
+    assert!(semantic.diagnostics.is_empty());
+    let scoping = semantic.semantic.scoping();
+    let stats = scoping.allocator_allocation_stats();
+    assert!(stats.0 > 0);
+    assert!(stats.1 > 0);
+    assert_eq!(scoping.allocator_allocation_stats(), stats);
+    assert_eq!(allocator.get_allocation_stats(), parser_stats);
+}
+
+#[test]
 fn test_top_level_strict() {
     // Module with top-level "use strict"
     SemanticTester::js(

@@ -22,7 +22,7 @@ oxc_formatter = { workspace = true }
 oxc_linter = { workspace = true, optional = true, features = ["track_allocations"] }
 oxc_minifier = { workspace = true }
 oxc_parser = { workspace = true }
-oxc_semantic = { workspace = true }
+oxc_semantic = { workspace = true, features = ["track_allocations"] }
 oxc_tasks_common = { workspace = true }
 oxc_transformer = { workspace = true }
 
@@ -34,4 +34,4 @@ saphyr = { workspace = true }
 [features]
 linter = ["dep:oxc_linter", "dep:rustc-hash"]
 # Sentinel flag that should only get enabled if we're running under `--all-features`
-is_all_features = []
+is_all_features = ["oxc_semantic/disable_track_allocations"]
