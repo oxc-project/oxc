@@ -717,12 +717,10 @@ impl<'a> ArrowFunctionConverter<'a> {
     fn is_class_method_like_ancestor(ancestor: Ancestor) -> bool {
         match ancestor {
             // `class A { async foo() {} }`
-            Ancestor::MethodDefinitionValue(_) => true,
-            // Only `({ async foo() {} })` does not include non-method like `({ foo: async function() {} })`,
-            // because it's just a property with a function value
-            Ancestor::ObjectMethodPropertyValue(property) => {
-                *property.kind() == ObjectMethodKind::Method
-            }
+            Ancestor::MethodDefinitionValue(_)
+            // `({ async foo() {} })` and accessors like `({ get foo() {} })`. Does not include non-methods
+            // like `({ foo: async function() {} })`, because it's just a property with a function value.
+            | Ancestor::ObjectMethodPropertyValue(_) => true,
             _ => false,
         }
     }
