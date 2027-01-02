@@ -401,7 +401,7 @@ function printTSUnionType(node: ESTree.TSUnionType, state: State): void {
  *
  * @param ty - Union member
  */
-function parenthesizeTypeOfUnionType(ty: ESTree.TSType): boolean {
+export function parenthesizeTypeOfUnionType(ty: ESTree.TSType): boolean {
   switch (ty.type) {
     case "TSUnionType":
       return ty.types.length > 1;
@@ -442,7 +442,7 @@ function printTSIntersectionType(node: ESTree.TSIntersectionType, state: State):
  *
  * @param ty - Intersection member
  */
-function parenthesizeTypeOfIntersectionType(ty: ESTree.TSType): boolean {
+export function parenthesizeTypeOfIntersectionType(ty: ESTree.TSType): boolean {
   if (ty.type === "TSIntersectionType") return ty.types.length > 1;
   return parenthesizeTypeOfUnionType(ty);
 }
