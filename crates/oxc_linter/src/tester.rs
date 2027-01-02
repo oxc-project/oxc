@@ -298,6 +298,31 @@ impl<S: Into<String>> From<(S, S, Option<Value>, Option<PathBuf>, Option<Value>)
     }
 }
 
+impl<S, F> From<(S, S, Option<Value>, Option<PathBuf>, Option<Value>, F)> for ExpectFixTestCase
+where
+    S: Into<String>,
+    F: Into<ExpectFixKind>,
+{
+    fn from(
+        (source, expected, config, path, eslint_config, kind): (
+            S,
+            S,
+            Option<Value>,
+            Option<PathBuf>,
+            Option<Value>,
+            F,
+        ),
+    ) -> Self {
+        Self {
+            source: source.into(),
+            expected: vec![ExpectFix { expected: expected.into(), kind: kind.into() }],
+            rule_config: config,
+            path,
+            eslint_config,
+        }
+    }
+}
+
 struct TesterFileSystem {
     path_to_lint: PathBuf,
     source_text: String,
