@@ -39,6 +39,7 @@ use oxc_allocator::{
     fixed_size::{
         ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CHUNK_FOOTER_SIZE, CURSOR_MIN_ALIGN,
         MIN_CHUNK_START_OFFSET, RawTransferMetadata, SOURCE_ALIGNMENT, SOURCE_PADDING,
+        has_sufficient_address_space,
     },
 };
 use oxc_parser::Source;
@@ -318,23 +319,27 @@ impl ToNapiValue for RawTransferBuffer {
     }
 }
 
-/// Check if raw transfer is supported in this JS runtime.
+/// Check if raw transfer is supported in this environment and JS runtime.
 ///
-/// This module is only compiled on 64-bit little-endian platforms, so this function only checks
-/// requirements of the JS runtime. [`crate::raw_transfer_supported`] checks the platform.
+/// This module is only compiled on 64-bit little-endian platforms, so this function checks
+/// runtime and OS-level requirements. [`crate::raw_transfer_supported`] checks the platform.
 ///
-/// Checks that the JS runtime supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
+/// Checks that:
+/// 1. The process has sufficient virtual address space for fixed-size raw transfer buffers
+///    (see [`has_sufficient_address_space`]).
+/// 2. The JS runtime supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
 ///
 /// The checks are only performed once per process, and the result is cached.
-/// What's checked depends on how the JS runtime was built, so the result is the same for all
-/// JS environments (e.g. worker threads) in the process.
+/// What's checked is process-wide (OS resource limit and how the JS runtime was built),
+/// so the result is the same for all JS environments (e.g. worker threads) in the process.
 pub fn raw_transfer_supported(env: Env) -> bool {
     /// Result of the checks. Set on first call.
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
 
     // If multiple threads call this function at the same time, only one performs the checks,
     // and the others wait for it to complete
-    *SUPPORTED.get_or_init(|| external_array_buffers_supported(env))
+    *SUPPORTED
+        .get_or_init(|| has_sufficient_address_space() && external_array_buffers_supported(env))
 }
 
 /// Check if the JS runtime supports external `ArrayBuffer`s.

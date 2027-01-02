@@ -8,6 +8,7 @@
 //! - [`Allocator::acquire_fixed_size`]
 //! - [`Allocator::release_fixed_size`]
 //! - [`RawTransferMetadata`]
+//! - [`has_sufficient_address_space`]
 //! - constants describing the layout of fixed-size allocators
 //!
 //! # Ownership
@@ -43,7 +44,7 @@ pub use fixed_size_constants::{
     RAW_METADATA_ALIGN, RAW_METADATA_SIZE, SOURCE_ALIGNMENT, SOURCE_PADDING,
 };
 
-pub use crate::arena::fixed_size::MIN_CHUNK_START_OFFSET;
+pub use crate::arena::fixed_size::{MIN_CHUNK_START_OFFSET, has_sufficient_address_space};
 
 impl Allocator {
     /// Construct a static-sized [`Allocator`] backed by memory obtained directly from the system.

@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
-import { parse, parseSync } from "../src-js/index.js";
+import { parse, parseSync, rawTransferSupported } from "../src-js/index.js";
 import { parse as parseRaw, parseSync as parseRawSync } from "./parser.ts";
 
 import type { MockInstance } from "vitest";
@@ -988,6 +989,36 @@ describe("worker", () => {
     expect(code).toBe(0);
   });
 });
+
+describe.runIf(process.platform === "linux" && rawTransferSupported())(
+  "rawTransferSupported under RLIMIT_AS",
+  () => {
+    const indexUrl = new URL("../src-js/index.js", import.meta.url).href;
+
+    const checkUnderUlimitV = (limitKb: number) =>
+      execFileSync(
+        "sh",
+        [
+          "-c",
+          'ulimit -v "$1" && exec "$2" --input-type=module -e "$3"',
+          "sh",
+          String(limitKb),
+          process.execPath,
+          `import { rawTransferSupported } from ${JSON.stringify(indexUrl)}; console.log(rawTransferSupported());`,
+        ],
+        { encoding: "utf8" },
+      ).trim();
+
+    it("returns false when RLIMIT_AS is below 16 GiB", () => {
+      expect(checkUnderUlimitV(6 * 1024 * 1024)).toBe("false");
+      expect(checkUnderUlimitV(16 * 1024 * 1024 - 1)).toBe("false");
+    });
+
+    it("returns true when RLIMIT_AS is at least 16 GiB", () => {
+      expect(checkUnderUlimitV(16 * 1024 * 1024)).toBe("true");
+    });
+  },
+);
 
 // `experimentalParent` option only has an effect with raw transfer,
 // so presence of `parent` fields shows whether raw transfer was used.

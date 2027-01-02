@@ -92,6 +92,22 @@ mod system;
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 use system::dealloc_fixed_size_arena_chunk;
 
+/// Check that the process has sufficient virtual address space for fixed-size allocators.
+///
+/// On Linux and Android, checks `RLIMIT_AS` (`ulimit -v`) and returns `false` if the soft limit
+/// is finite and below 16 GiB. Returns `true` when `RLIMIT_AS` is `RLIM_INFINITY` (e.g. normal
+/// hosts and containers limiting only physical memory), on other platforms, or under Miri.
+pub fn has_sufficient_address_space() -> bool {
+    cfg_select! {
+        all(any(target_os = "linux", target_os = "android"), not(miri)) => {
+            vm_linux::has_sufficient_address_space()
+        }
+        _ => {
+            true
+        }
+    }
+}
+
 /// Offset within a fixed-size block of the lowest address that the `Arena`'s chunk can start at.
 ///
 /// The `Arena` never allocates in the first `MIN_CHUNK_START_OFFSET` bytes of its block.

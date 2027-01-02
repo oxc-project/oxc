@@ -94,10 +94,11 @@ pub fn get_source_type(
     }
 }
 
-/// Check if raw transfer is supported on this platform, and in this JS runtime.
+/// Check if raw transfer is supported on this platform, environment, and JS runtime.
 ///
 /// Raw transfer is only supported on 64-bit little-endian platforms.
-/// On those platforms, the JS runtime must also meet some requirements (see `raw_transfer::raw_transfer_supported`).
+/// On those platforms, the environment and JS runtime must also meet some requirements
+/// (see `raw_transfer::raw_transfer_supported`).
 #[cfg(feature = "raw_transfer")]
 pub fn raw_transfer_supported(env: napi::Env) -> bool {
     cfg_select! {

@@ -47,6 +47,7 @@ Unsupported:
 
 - 32-bit systems (including WASM32).
 - Big-endian systems.
+- Processes with a low virtual address space limit (e.g. `ulimit -v` below 16 GiB on Linux).
 - JS runtimes which do not support external `ArrayBuffer`s (e.g. Electron).
 
 Use `rawTransferSupported()` to check if it's supported, before enabling `rawTransfer`:
