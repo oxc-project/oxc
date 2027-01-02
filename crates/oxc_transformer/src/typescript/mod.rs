@@ -10,8 +10,11 @@ use oxc_syntax::scope::ScopeId;
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{
-    common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,
-    state::TransformState, utils::decorated_class::PrivateNames,
+    common::{class_lowering::ClassLowering, class_transform::ClassTransform},
+    context::TraverseCtx,
+    decorator::DecoratorMode,
+    state::{ParameterProperties, ParameterPropertyMode, TransformState},
+    utils::decorated_class::PrivateNames,
 };
 
 mod annotations;
@@ -65,11 +68,8 @@ pub struct TypeScript<'a> {
     remove_class_fields_without_initializer: bool,
     /// Whether legacy decorators (`experimentalDecorators`) lower decorated members.
     legacy_decorators: bool,
-    /// Parameter properties of the entered classes, for [`Self::add_parameter_property_fields`].
+    /// Original property names for entered classes, before constructor binding renames.
     parameter_properties: Vec<(Span, Ident<'a>)>,
-    /// Entered classes with parameter properties, and where theirs start in
-    /// `parameter_properties`. Classes without any push nothing, so most files never allocate.
-    parameter_properties_starts: Vec<(ScopeId, usize)>,
     /// See [`Self::computed_key_marker`].
     computed_key_marker: Option<BoundIdentifier<'a>>,
     block_functions: FxHashMap<ScopeId, BlockFunctions<'a>>,
@@ -95,7 +95,6 @@ impl<'a> TypeScript<'a> {
                 || options.remove_class_fields_without_initializer,
             legacy_decorators: decorator_mode.is_legacy(),
             parameter_properties: Vec::new(),
-            parameter_properties_starts: Vec::new(),
             computed_key_marker: None,
             block_functions: FxHashMap::default(),
             eval_private_names: PrivateNames::default(),
@@ -169,36 +168,64 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         }
         self.annotations.enter_class(class, ctx);
 
+        if self.assigns_fields(lowering) {
+            self.transform_class_fields(class, lowering, ctx);
+            return;
+        }
         if lowering.lowers_fields() {
             // Erase type-only fields before class-properties lowers the rest.
             self.remove_uninitialized_class_fields(class, ctx);
-            self.convert_decorated_declare_field_keys(class, lowering, ctx);
-        } else if self.assigns_fields(lowering) {
-            self.transform_class_fields(class, lowering, ctx);
-        } else {
-            self.convert_decorated_declare_field_keys(class, lowering, ctx);
-            // Define semantics: parameter properties also get field declarations.
-            let start = self.parameter_properties.len();
-            Self::collect_parameter_properties(class, &mut self.parameter_properties);
-            if self.parameter_properties.len() > start {
-                self.parameter_properties_starts.push((class.scope_id(), start));
-            }
         }
+        self.convert_decorated_declare_field_keys(class, lowering, ctx);
+
+        let start = self.parameter_properties.len();
+        Self::collect_parameter_properties(class, &mut self.parameter_properties);
+        if self.parameter_properties.len() == start {
+            return;
+        }
+        let mode = if self.set_public_class_fields {
+            ParameterPropertyMode::Assign
+        } else if lowering.lowers_fields()
+            && let ClassTransform::ClassProperties { options, .. } = ctx.state.class_transform
+        {
+            if options.loose {
+                ParameterPropertyMode::Assign
+            } else {
+                ParameterPropertyMode::Define
+            }
+        } else {
+            ParameterPropertyMode::Native
+        };
+        if mode == ParameterPropertyMode::Native && lowering.lowers_fields() {
+            // Only decorators forced native fields to lower. Class-properties
+            // must see these declarations before it collects the initializers.
+            Self::add_parameter_property_fields(class, &self.parameter_properties[start..], ctx);
+        }
+        ctx.state.parameter_properties.push(ParameterProperties {
+            class_scope_id: class.scope_id(),
+            start,
+            mode,
+            insertion_index: None,
+        });
     }
 
     fn exit_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         self.annotations.exit_class(class, ctx);
-
         let lowering = ctx.state.class_lowering_of(class.scope_id());
-        if lowering.lowers_fields() {
-            return;
+        if !lowering.lowers_fields() {
+            self.remove_uninitialized_class_fields(class, ctx);
         }
-        self.remove_uninitialized_class_fields(class, ctx);
-        if let Some((_, start)) =
-            self.parameter_properties_starts.pop_if(|(scope_id, _)| *scope_id == class.scope_id())
+        if let Some(properties) =
+            ctx.state.parameter_properties.pop_if(|p| p.class_scope_id == class.scope_id())
         {
-            Self::add_parameter_property_fields(class, &self.parameter_properties[start..], ctx);
-            self.parameter_properties.truncate(start);
+            if !lowering.lowers_fields() {
+                Self::add_parameter_property_fields(
+                    class,
+                    &self.parameter_properties[properties.start..],
+                    ctx,
+                );
+            }
+            self.parameter_properties.truncate(properties.start);
         }
     }
 
@@ -249,11 +276,18 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         self.annotations.enter_method_definition(def, ctx);
-        // Convert parameter properties, unless `transform_class_fields` already did.
         if def.kind.is_constructor()
-            && !self.assigns_fields(ctx.state.class_lowering_of(ctx.current_scope_id()))
+            && def.value.body.is_some()
+            && let Some(properties) = ctx.state.parameter_properties.last()
+            && properties.class_scope_id == ctx.current_scope_id()
         {
-            Self::transform_class_constructor(def, ctx);
+            Self::transform_class_constructor(
+                def,
+                &self.parameter_properties[properties.start..],
+                properties.mode == ParameterPropertyMode::Define,
+                properties.insertion_index,
+                ctx,
+            );
         }
     }
 

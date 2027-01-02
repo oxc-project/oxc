@@ -152,7 +152,8 @@ impl<'a> ClassProperties<'a> {
     ///
     /// `constructor_index` identifies an existing constructor with a body, found during collection.
     /// Chooses the insertion location, reparents initializer scopes, and renames clashing constructor
-    /// bindings before insertion. An empty initializer list leaves the constructor unchanged.
+    /// bindings before insertion. Returns the first inserted statement index when
+    /// the initializers are inserted directly in an existing constructor.
     pub(super) fn insert_instance_initializers(
         &mut self,
         body: &mut ClassBody<'a>,
@@ -161,9 +162,9 @@ impl<'a> ClassProperties<'a> {
         class_scope_id: ScopeId,
         has_super_class: bool,
         ctx: &mut TraverseCtx<'a>,
-    ) {
+    ) -> Option<usize> {
         if instance_inits.is_empty() {
-            return;
+            return None;
         }
 
         // The collection pass already located the constructor, so no second class-body scan is needed.
@@ -244,6 +245,7 @@ impl<'a> ClassProperties<'a> {
                     stmt_index,
                     ctx,
                 );
+                return Some(stmt_index);
             }
             InstanceInitsInsertLocation::SuperFnInsideConstructor(super_binding) => {
                 self.create_super_function_inside_constructor(
@@ -263,6 +265,7 @@ impl<'a> ClassProperties<'a> {
                 );
             }
         }
+        None
     }
 
     /// Replace `super()` call(s) in constructor, if required.

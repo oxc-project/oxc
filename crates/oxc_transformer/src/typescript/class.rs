@@ -14,6 +14,7 @@ use crate::{
         class_lowering::ClassLowering,
         computed_key::{create_computed_key_temp_var, key_needs_temp_var},
         duplicate::duplicate_expression,
+        helper_loader::{Helper, helper_call_expr},
     },
     context::TraverseCtx,
     utils::ast_builder::{
@@ -334,7 +335,7 @@ impl<'a> TypeScript<'a> {
         if let Some(constructor) = constructor {
             let params = &constructor.params.items;
 
-            let params_assignment = Self::convert_constructor_params(params, ctx);
+            let params_assignment = Self::convert_constructor_params(params, &[], false, ctx);
             property_assignments.splice(0..0, params_assignment);
 
             if property_assignments.is_empty() {
@@ -389,8 +390,7 @@ impl<'a> TypeScript<'a> {
     /// Insert an uninitialized class field declaration for each constructor parameter property.
     ///
     /// Aligns with TypeScript's output under `useDefineForClassFields: true`, which is the
-    /// default since TypeScript 4.0. Runs when [`crate::CompilerAssumptions::set_public_class_fields`]
-    /// is `false` (the inverse of the `useDefineForClassFields: false` mapping).
+    /// default for ES2022 and newer targets.
     ///
     /// Input:
     /// ```ts
@@ -414,8 +414,8 @@ impl<'a> TypeScript<'a> {
     /// count — static, private, computed, and `declare`-only fields don't suppress the new field.
     ///
     /// `properties` comes from [`Self::collect_parameter_properties`] on class entry, before
-    /// parameter modifiers are erased. Fields are added on class exit, after fields without
-    /// initializers are removed, so neither the removal nor a removed field affects them.
+    /// parameter modifiers are erased. Fields are added after removing uninitialized
+    /// fields, on entry for decorated classes that require lowering and on exit otherwise.
     pub(super) fn add_parameter_property_fields(
         class: &mut Class<'a>,
         properties: &[(Span, Ident<'a>)],
@@ -436,8 +436,6 @@ impl<'a> TypeScript<'a> {
     /// Append the span and name of each constructor parameter property to `properties`.
     ///
     /// Safe to read `id.name` directly here: this runs on class entry, before any rename.
-    /// `convert_constructor_params` uses the span trick because it also runs alongside
-    /// class-properties.
     pub(super) fn collect_parameter_properties(
         class: &Class<'a>,
         properties: &mut Vec<(Span, Ident<'a>)>,
@@ -556,40 +554,21 @@ impl<'a> TypeScript<'a> {
             && prop.key.as_expression().is_none_or(|key| !key_needs_temp_var(key, ctx))
     }
 
-    /// Transform constructor parameters that include modifier to `this` assignments and
-    /// insert them after the super call in the constructor body.
-    ///
-    /// Input:
-    /// ```ts
-    /// class C {
-    ///   constructor(public x, private y) {}
-    /// }
-    /// ```
-    ///
-    /// Output:
-    /// ```js
-    /// class C {
-    ///  constructor(x, y) {
-    ///   this.x = x;
-    ///   this.y = y;
-    /// }
-    /// ```
+    /// Use class-properties' insertion point when it moved initializers into the
+    /// constructor. Otherwise insert directly after `super()`.
     pub(super) fn transform_class_constructor(
         constructor: &mut MethodDefinition<'a>,
+        properties: &[(Span, Ident<'a>)],
+        define: bool,
+        insertion_index: Option<usize>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if !constructor.kind.is_constructor() || constructor.value.body.is_none() {
-            return;
-        }
-
         let params = &constructor.value.params.items;
-        let assignments = Self::convert_constructor_params(params, ctx).collect::<Vec<_>>();
-
-        let constructor_body_statements = &mut constructor.value.body.as_mut().unwrap().statements;
-        let super_call_position = Self::get_super_call_position(constructor_body_statements);
-
-        // Insert the assignments after the `super()` call
-        constructor_body_statements.splice(super_call_position..super_call_position, assignments);
+        let assignments =
+            Self::convert_constructor_params(params, properties, define, ctx).collect::<Vec<_>>();
+        let statements = &mut constructor.value.body.as_mut().unwrap().statements;
+        let index = insertion_index.unwrap_or_else(|| Self::get_super_call_position(statements));
+        statements.splice(index..index, assignments);
     }
 
     /// Convert property definition to `this` assignment in constructor.
@@ -1003,21 +982,33 @@ impl<'a> TypeScript<'a> {
             .clone()
     }
 
-    /// Convert constructor parameters that include modifier to `this` assignments
+    /// Unlike Babel, follow TypeScript's define semantics for downlevel
+    /// parameter properties so inherited accessors do not intercept the write.
     pub(super) fn convert_constructor_params(
         params: &ArenaVec<'a, FormalParameter<'a>>,
+        properties: &[(Span, Ident<'a>)],
+        define: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> impl Iterator<Item = Statement<'a>> {
-        let source_text = ctx.state.source_text;
         params
             .iter()
             .filter(|param| param.has_modifier())
             .filter_map(|param| param.pattern.get_binding_identifier())
-            .map(|id| {
-                // `id.name` may be renamed by clash detection; use span to recover the original source name.
-                let prop_name = Ident::from(id.span.source_text(source_text));
-                let target = create_this_property_assignment(id.span, prop_name, ctx);
+            .enumerate()
+            .map(move |(index, id)| {
                 let value = BoundIdentifier::from_binding_ident(id).create_read_expression(ctx);
+                let prop_name = properties.get(index).map_or(id.name, |&(_, name)| name);
+                if define {
+                    let this = Expression::new_this_expression(SPAN, ctx);
+                    let key = Expression::new_string_literal(id.span, prop_name, None, ctx);
+                    let args = ArenaVec::from_array_in(
+                        [Argument::from(this), Argument::from(key), Argument::from(value)],
+                        ctx,
+                    );
+                    let expr = helper_call_expr(Helper::DefineProperty, args, ctx);
+                    return Statement::new_expression_statement(SPAN, expr, ctx);
+                }
+                let target = create_this_property_assignment(id.span, prop_name, ctx);
                 Self::create_assignment(target, value, ctx)
             })
     }
