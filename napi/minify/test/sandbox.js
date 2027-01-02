@@ -2,14 +2,6 @@
 
 import vm from "vm";
 
-// import { Console } from "console";
-
-// global.console = new Console({
-// stdout: process.stdout,
-// stderr: process.stderr,
-// colorMode: false
-// });
-
 function safe_log(arg, level) {
   if (arg) {
     switch (typeof arg) {
@@ -28,10 +20,6 @@ function safe_log(arg, level) {
     }
   }
   return arg;
-}
-
-function strip_func_ids(text) {
-  return text.toString().replace(/F[0-9]{6}N/g, "<F<>N>");
 }
 
 var FUNC_TOSTRING = `
@@ -56,48 +44,22 @@ var FUNC_TOSTRING = `
 `;
 
 export function run_code(code, prepend_code = "") {
-  var stdout = "";
-  var original_write = process.stdout.write;
-  process.stdout.write = function (chunk) {
-    stdout += chunk;
+  const calls = [];
+  const global = {
+    console: {
+      log(...args) {
+        calls.push(args.map((arg) => safe_log(arg, 3)));
+      },
+    },
+    id: (x) => x,
+    leak: () => {},
+    pass: () => global.console.log("PASS"),
+    fail: () => global.console.log("FAIL"),
   };
-  try {
-    const global = {
-      console: {
-        log: function (msg) {
-          if (arguments.length == 1 && typeof msg == "string") {
-            return console.log(msg);
-          }
-          return console.log.apply(
-            console,
-            [].map.call(arguments, function (arg) {
-              return safe_log(arg, 3);
-            }),
-          );
-        },
-      },
-      id: (x) => x,
-      leak: () => {},
-      pass: () => {
-        global.console.log("PASS");
-      },
-      fail: () => {
-        global.console.log("FAIL");
-      },
-    };
-    global.global = global;
-    vm.runInNewContext(
-      [FUNC_TOSTRING, "!function() {", prepend_code + code, "}();"].join("\n"),
-      global,
-    );
-    return stdout;
-  } catch (ex) {
-    return ex;
-  } finally {
-    process.stdout.write = original_write;
-  }
-}
-
-export function same_stdout(expected, actual) {
-  return typeof expected == typeof actual && strip_func_ids(expected) == strip_func_ids(actual);
+  global.global = global;
+  vm.runInNewContext(
+    [FUNC_TOSTRING, "!function() {", prepend_code + code, "}();"].join("\n"),
+    global,
+  );
+  return calls;
 }
