@@ -73,9 +73,97 @@ source: crates/oxc_linter/src/tester.rs
   help: Remove empty braces
 
   ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
-   ╭─[require_module_specifiers.tsx:1:8]
- 1 │ export {}
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ import "foo";
+ 2 │ export {}
    ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ import foo from "foo";
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ export const foo = 1;
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ export * from "foo";
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ export default 1;
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ export {foo} from "foo";
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:1:8]
+ 1 │ export {};
+   ·        ──
+ 2 │ import "foo";
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:1:8]
+ 1 │ export {};
+   ·        ──
+ 2 │ export const foo = 1;
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ import {type foo, bar} from "foo";
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ export {type foo, bar} from "foo";
+ 2 │ export {}
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:2:8]
+ 1 │ export {};
+ 2 │ export {};
+   ·        ──
+   ╰────
+  help: Remove empty braces
+
+  ⚠ unicorn(require-module-specifiers): Empty export specifier is not allowed
+   ╭─[require_module_specifiers.tsx:1:41]
+ 1 │ declare module "m" { import "x"; export {} }
+   ·                                         ──
    ╰────
   help: Remove empty braces
 
