@@ -654,7 +654,6 @@ fn test_fold_string_split_index() {
 #[test]
 #[ignore = "TODO: String.split optimization not yet implemented"]
 fn test_fold_string_split() {
-    // late = false;
     test("x = 'abcde'.split('foo')", "x = ['abcde']");
     test("x = 'abcde'.split()", "x = ['abcde']");
     test("x = 'abcde'.split(null)", "x = ['abcde']");
@@ -677,16 +676,14 @@ fn test_fold_string_split() {
     // Separator equals string
     test("x = 'aaa'.split('aaa')", "x = ['','']");
     test("x = ' '.split(' ')", "x = ['','']");
+}
 
+#[test]
+fn test_split_without_folding() {
+    test("x = `abcdef`.split()", "x = 'abcdef'.split()");
     test_same("x = 'abcde'.split(/ /)");
     test_same("x = 'abcde'.split(' ', -1)");
-
-    // Template strings
-    test_same("x = `abcdef`.split()");
     test_same("x = `abcdef ${abc}`.split()");
-
-    // late = true;
-    // test_same("x = 'a b c d e'.split(' ')");
 }
 
 #[test]

@@ -176,14 +176,16 @@ fn test_minimize_returned_assignment() {
     );
 }
 
-/** Try to minimize assignments */
 #[test]
-#[ignore = "TODO: Assignment folding optimization not yet implemented"]
 fn test_fold_assignments() {
     test("function f(){if(x)y=3;else y=4;}", "function f(){y=x?3:4}");
     test("function f(){if(x)y=1+a;else y=2+a;}", "function f(){y=x?1+a:2+a}");
+    test_same("function f(){x ? y().a=3 : y().a=4}");
+}
 
-    // and operation assignments
+#[test]
+#[ignore = "Compound assignment folding is not implemented"]
+fn test_fold_compound_assignments() {
     test("function f(){if(x)y+=1;else y+=2;}", "function f(){y+=x?1:2}");
     test("function f(){if(x)y-=1;else y-=2;}", "function f(){y-=x?1:2}");
     test("function f(){if(x)y%=1;else y%=2;}", "function f(){y%=x?1:2}");
@@ -194,9 +196,6 @@ fn test_fold_assignments() {
 
     // Don't fold if the 2 LHS don't match.
     test_same("function f(){x ? y-=1 : z-=1}");
-
-    // Don't fold if there are potential effects.
-    test_same("function f(){x ? y().a=3 : y().a=4}");
 }
 
 #[test]
@@ -266,11 +265,15 @@ fn test_not_cond() {
 }
 
 #[test]
-#[ignore = "TODO: Parentheses counting optimization not yet implemented"]
 fn test_and_parentheses_count() {
     test("function f(){if(x||y)a.foo()}", "function f(){(x||y)&&a.foo()}");
     test("function f(){if(x.a)x.a=0}", "function f(){x.a&&(x.a=0)}");
     test("function f(){if(x?.a)x.a=0}", "function f(){x?.a&&(x.a=0)}");
+}
+
+#[test]
+#[ignore = "Repeated conditions with calls are still folded"]
+fn test_repeated_condition_with_calls() {
     test_same("function f(){if(x()||y()){x()||y()}}");
 }
 
@@ -355,19 +358,9 @@ fn test_minimize_demorgan2b() {
 }
 
 #[test]
-fn test_minimize_demorgan3() {
+fn test_minimize_demorgan_conditions() {
     test("if((!a||!b)&&(c||d)) foo()", "(a&&b||!c&&!d)||foo()");
-}
-
-#[test]
-#[ignore = "TODO: De Morgan's law optimization not yet implemented"]
-fn test_minimize_demorgan5() {
     test("if((!a||!b)&&c) foo()", "(a&&b||!c)||foo()");
-}
-
-#[test]
-#[ignore = "TODO: De Morgan's law optimization not yet implemented"]
-fn test_minimize_demorgan11() {
     test(
         "if (x && (y===2 || !f()) && (y===3 || !h())) foo()",
         "(!x || y!==2 && f() || y!==3 && h()) || foo()",
@@ -445,8 +438,6 @@ fn test_minimize_comma() {
 #[ignore = "TODO: Expression result minimization not yet implemented"]
 fn test_minimize_expr_result() {
     test("!x||!y", "x&&y");
-    test("if(!(x&&!y)) foo()", "(!x||y)&&foo()");
-    test("if(!x||y) foo()", "(!x||y)&&foo()");
     test("(!x||y)&&foo()", "x&&!y||!foo()");
 }
 
@@ -457,9 +448,15 @@ fn test_minimize_demorgan21() {
 }
 
 #[test]
-#[ignore = "TODO: AND/OR minimization not yet implemented"]
-fn test_minimize_and_or1() {
-    test("if ((!a || !b) && (d || e)) f()", "(a&&b || !d&&!e) || f()");
+fn test_minimize_expression_conditions() {
+    test("if(!(x&&!y)) foo()", "(!x||y)&&foo()");
+    test("if(!x||y) foo()", "(!x||y)&&foo()");
+}
+
+#[test]
+fn test_preserve_exit_value_across_finally() {
+    test_same("function f() { try{ return a } finally { a = 2 } return a; }");
+    test_same("function f() { try{ throw a } finally { a = 2 } throw a; }");
 }
 
 #[test]
@@ -609,8 +606,6 @@ fn test_substitute_return() {
         concat!("function f() {", "  try { while(x) { break    } } finally { alert(1) } return 1}"),
     );
 
-    test_same("function f() { try{ return a } finally { a = 2 } return a; }");
-
     test(
         "function f() { switch(a){ case 1: return a; default: g();} return a;}",
         "function f() { switch(a){ case 1: break; default: g();} return a; }",
@@ -697,8 +692,6 @@ fn test_substitute_break_for_throw() {
         concat!("function f() {", "  try { while(x) { throw 1 } } finally { alert(1) } throw 1}"),
         concat!("function f() {", "  try { while(x) { break    } } finally { alert(1) } throw 1}"),
     );
-
-    test_same("function f() { try{ throw a } finally { a = 2 } throw a; }");
 
     test(
         "function f() { switch(a){ case 1: throw a; default: g();} throw a;}",

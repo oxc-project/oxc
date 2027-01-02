@@ -452,11 +452,7 @@ fn test_test_block_scoped_variables() {
 }
 
 #[test]
-#[ignore = "TODO: Block scoped variables in loops optimization not yet implemented"]
-fn test_dont_test_block_scoped_variables_in_loops() {
-    // Don't move block-scoped declarations into inner blocks inside a loop, since converting
-    // let/const declarations to vars in a loop can cause incorrect semantics.
-    // See the following test case for an example.
+fn preserve_per_iteration_binding_in_closure() {
     test_same(
         "function f(param) {
               let arr = [];
@@ -468,13 +464,16 @@ fn test_dont_test_block_scoped_variables_in_loops() {
               return arr;
             }",
     );
+}
 
-    // Additional tests for different kinds of loops.
+#[test]
+#[ignore = "Block scoped variables in loops optimization not yet implemented"]
+fn test_block_scoped_variables_in_loops() {
     test_same("function f() { while (true) { if (true) {return;} let c = 3; } }");
     test_same("function f() { do { if (true) {return;} let c = 3; } while (x); }");
     test_same("function f() { for (;;) { if (true) { return; } let c = 3; } }");
     test_same("function f(y) { for(x in []){ if(x) { return; } let c = 3; } }");
-    test_same("async function f(y) { for await (x in []){ if(x) { return; } let c = 3; } }");
+    test_same("async function f(y) { for await (x of []){ if(x) { return; } let c = 3; } }");
 }
 
 #[test]
