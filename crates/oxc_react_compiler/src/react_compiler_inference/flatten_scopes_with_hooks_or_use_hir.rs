@@ -70,9 +70,9 @@ pub fn flatten_scopes_with_hooks_or_use_hir(
             }
             let instr = &func.instructions[instr_id.index()];
             let must_run = match &instr.value {
-                InstructionValue::TaggedTemplateExpression { tag, subexprs, .. } => {
-                    !is_known_pure_tagged_template(env, tag, subexprs.len())
-                }
+                InstructionValue::TaggedTemplateExpression {
+                    tag, fallback_type, subexprs, ..
+                } => !is_known_pure_tagged_template(env, tag, *fallback_type, subexprs.len()),
                 value => instruction_contains_hook_or_use(value, env)?,
             };
             if must_run {

@@ -13,7 +13,9 @@ pub mod memoize_fbt_and_macro_operands_in_same_scope;
 pub mod merge_overlapping_reactive_scopes_hir;
 pub mod propagate_scope_dependencies_hir;
 
-use crate::react_compiler_hir::{Effect, Place, environment::Environment, type_config::ValueKind};
+use crate::react_compiler_hir::{
+    Effect, Place, TypeId, environment::Environment, type_config::ValueKind,
+};
 
 pub use align_method_call_scopes::align_method_call_scopes;
 pub use align_object_method_scopes::align_object_method_scopes;
@@ -38,10 +40,15 @@ pub use propagate_scope_dependencies_hir::propagate_scope_dependencies_hir;
 fn is_known_pure_tagged_template(
     env: &Environment,
     tag: &Place,
+    fallback_type: Option<TypeId>,
     substitution_count: usize,
 ) -> bool {
-    let tag_type = &env.types[env.identifiers[tag.identifier].type_];
-    let Some(signature) = env.get_function_signature(tag_type).ok().flatten() else {
+    let tag_type = env.tag_type(tag, fallback_type);
+    // Only the configured fallback is known pure despite capturing its substitutions.
+    if Some(tag_type) == fallback_type {
+        return true;
+    }
+    let Some(signature) = env.get_function_signature(&env.types[tag_type]).ok().flatten() else {
         return false;
     };
 

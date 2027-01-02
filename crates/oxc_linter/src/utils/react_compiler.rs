@@ -108,9 +108,11 @@ impl ReactCompilerEnvOptions {
 ///
 /// The options are a superset shared by every rule in the family: which rules
 /// are enabled only routes categories to reporters, and the only per-config
-/// variation is [`ReactCompilerEnvOptions`]. That keeps the single shared run
-/// valid for any combination of enabled rules.
-fn react_compiler_plugin_options(env_options: &ReactCompilerEnvOptions) -> PluginOptions {
+/// variation is [`ReactCompilerEnvOptions`] plus `settings.react`. That keeps
+/// the single shared run valid for any combination of enabled rules.
+fn react_compiler_plugin_options(host: &ContextHost) -> PluginOptions {
+    let env_options = host.react_compiler_env_options();
+    let tags = &host.settings().react.pure_tagged_templates;
     PluginOptions {
         output_mode: Some(CompilerOutputMode::Lint),
         // Oxlint does not parse Flow files.
@@ -138,6 +140,8 @@ fn react_compiler_plugin_options(env_options: &ReactCompilerEnvOptions) -> Plugi
             // Oxlint cannot do without a plugin list or resolver. The type model only applies
             // to values imported from `react-native-reanimated`, so enabling it is safe.
             enable_custom_type_definition_for_reanimated: true,
+            // Oxlint-only extension for read-only tagged template invocations.
+            pure_tagged_templates: Some(tags.iter().map(ToString::to_string).collect()),
             ..EnvironmentConfig::default()
         },
         lint_skip_reactive_scope_passes: !env_options.report_todo_and_invariant,
@@ -179,7 +183,7 @@ pub fn build_react_compiler_results(host: &ContextHost) -> ReactCompilerResults 
         program,
         semantic,
         host.allocator(),
-        react_compiler_plugin_options(host.react_compiler_env_options()),
+        react_compiler_plugin_options(host),
     );
 
     if result.diagnostics.is_empty() {

@@ -34,7 +34,9 @@ use crate::{
         object_shape::HookKind,
         visitors,
     },
-    react_compiler_inference::infer_reactive_scope_variables::find_disjoint_mutable_values,
+    react_compiler_inference::{
+        infer_reactive_scope_variables::find_disjoint_mutable_values, is_known_pure_tagged_template,
+    },
     react_compiler_utils::DisjointSet,
 };
 
@@ -503,8 +505,9 @@ impl ThrowingBlocks {
 
 fn is_reactive_source(value: &InstructionValue, env: &Environment) -> Result<bool, OxcDiagnostic> {
     // A tag may produce a new result even when its explicit operands are stable.
-    if matches!(value, InstructionValue::TaggedTemplateExpression { .. }) {
-        return Ok(true);
+    if let InstructionValue::TaggedTemplateExpression { tag, fallback_type, subexprs, .. } = value {
+        return Ok(fallback_type.is_none()
+            || !is_known_pure_tagged_template(env, tag, *fallback_type, subexprs.len()));
     }
     instruction_contains_hook_or_use(value, env)
 }
