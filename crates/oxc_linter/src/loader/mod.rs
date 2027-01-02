@@ -62,6 +62,8 @@ mod test {
             "foo.d.mts",
             "foo.d.cts",
             "foo.astro",
+            "foo.html",
+            "foo.htm",
             "foo.svelte",
             "foo.vue",
         ];

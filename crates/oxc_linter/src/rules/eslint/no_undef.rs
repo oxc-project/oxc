@@ -38,6 +38,9 @@ declare_oxc_lint!(
     /// This rule can be disabled for TypeScript code, as the TypeScript compiler
     /// enforces this check.
     ///
+    /// In HTML files, top-level declarations in inline classic scripts are
+    /// visible to other scripts in the document, regardless of source order.
+    ///
     /// ### Why is this bad?
     ///
     /// It is most likely a potential ReferenceError caused by a misspelling
@@ -310,4 +313,20 @@ fn test_repeated_unresolved_names() {
     ];
 
     Tester::new(NoUndef::NAME, NoUndef::PLUGIN, pass, fail).test();
+}
+
+#[test]
+fn test_html() {
+    use crate::tester::Tester;
+
+    let pass = vec![
+        "<script>let x = 1;</script><script>x++;</script>",
+        "<script>function f() {}</script><script type=module>f();</script>",
+    ];
+    let fail = vec![
+        "<script type=module>let x = 1;</script><script>x++;</script>",
+        "<script>{ let x = 1; }</script><script>x++;</script>",
+        "<script>missing();</script>",
+    ];
+    Tester::new(NoUndef::NAME, NoUndef::PLUGIN, pass, fail).change_rule_path("test.html").test();
 }

@@ -4,6 +4,7 @@ use oxc_span::VALID_EXTENSIONS;
 use crate::loader::JavaScriptSource;
 
 mod astro;
+mod html;
 mod svelte;
 mod vue;
 pub use astro::AstroPartialLoader;
@@ -17,10 +18,10 @@ const COMMENT_END: &str = "-->";
 
 /// File extensions that can contain JS/TS code in certain parts, such as in `<script>` tags, and can
 /// be loaded using a [`PartialLoader`].
-pub const LINT_PARTIAL_LOADER_EXTENSIONS: &[&str] = &["vue", "astro", "svelte"];
+pub const LINT_PARTIAL_LOADER_EXTENSIONS: &[&str] = &["vue", "astro", "svelte", "html", "htm"];
 
-/// All valid JavaScript/TypeScript extensions, plus additional framework files that
-/// contain JavaScript/TypeScript code in them (e.g., Vue, Astro, Svelte, etc.).
+/// All valid JavaScript/TypeScript extensions, plus additional files that
+/// contain JavaScript/TypeScript code in them (e.g., HTML, Vue, Astro, Svelte).
 pub const LINTABLE_EXTENSIONS: &[&str] =
     constcat::concat_slices!([&str]: VALID_EXTENSIONS, LINT_PARTIAL_LOADER_EXTENSIONS);
 
@@ -29,6 +30,7 @@ pub enum PartialLoader {
     Vue,
     Astro,
     Svelte,
+    Html,
 }
 
 impl PartialLoader {
@@ -39,6 +41,7 @@ impl PartialLoader {
             "vue" => Some(Self::Vue),
             "astro" => Some(Self::Astro),
             "svelte" => Some(Self::Svelte),
+            "html" | "htm" => Some(Self::Html),
             _ => None,
         }
     }
@@ -49,6 +52,7 @@ impl PartialLoader {
     /// The linter parses them in place with `Source::parse_section`, which requires that.
     pub fn parse(self, source_text: &str) -> Vec<JavaScriptSource> {
         let sections = match self {
+            Self::Html => html::parse(source_text),
             Self::Vue => VuePartialLoader::new(source_text).parse(),
             Self::Astro => AstroPartialLoader::new(source_text).parse(),
             Self::Svelte => SveltePartialLoader::new(source_text).parse(),

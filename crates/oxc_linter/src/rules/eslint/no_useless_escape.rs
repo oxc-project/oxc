@@ -119,7 +119,9 @@ impl Rule for NoUselessEscape {
                     for span in finder.useless_escape_spans {
                         let c = span.source_text(ctx.source_text()).chars().last().unwrap();
 
-                        if self.allow_regex_characters.contains(&c) {
+                        if self.allow_regex_characters.contains(&c)
+                            || escapes_script_end_tag(ctx, span.start as usize)
+                        {
                             continue;
                         }
 
@@ -164,6 +166,9 @@ fn check(ctx: &LintContext<'_>, node_id: NodeId, start: u32, offsets: &[usize]) 
     let source_text = ctx.source_text();
     for offset in offsets {
         let offset = start as usize + offset;
+        if escapes_script_end_tag(ctx, offset - 1) {
+            continue;
+        }
         let c = source_text[offset..].chars().next().unwrap();
         let offset = offset as u32;
         let len = c.len_utf8() as u32;
@@ -183,6 +188,37 @@ fn check(ctx: &LintContext<'_>, node_id: NodeId, start: u32, offsets: &[usize]) 
             );
         }
     }
+}
+
+// HTML recognizes the end tag even in JS strings, templates and regexes.
+// Consider escapes together, since a single fix pass can remove several.
+fn escapes_script_end_tag(ctx: &LintContext<'_>, backslash: usize) -> bool {
+    const END_TAG: &[u8] = b"</script";
+
+    if !ctx.is_html_script() {
+        return false;
+    }
+
+    let bytes = ctx.source_text().as_bytes();
+    let start = backslash.saturating_sub(END_TAG.len() * 2);
+    let Some(offset) = bytes[start..backslash].iter().rposition(|&b| b == b'<') else {
+        return false;
+    };
+    let mut i = start + offset;
+    for expected in END_TAG {
+        if bytes.get(i) == Some(&b'\\') {
+            i += 1;
+        }
+        if !bytes.get(i).is_some_and(|b| b.eq_ignore_ascii_case(expected)) {
+            return false;
+        }
+        i += 1;
+    }
+    if bytes.get(i) == Some(&b'\\') {
+        i += 1;
+    }
+    i >= backslash
+        && bytes.get(i).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'))
 }
 
 const REGEX_GENERAL_ESCAPES: &str = "\\bcdDfnpPrsStvwWxu0123456789]";
@@ -819,4 +855,28 @@ fn test() {
     Tester::new(NoUselessEscape::NAME, NoUselessEscape::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();
+}
+
+#[test]
+fn test_html() {
+    use crate::{FixKind, tester::Tester};
+
+    let pass = vec![
+        r#"<script>log("<\/script>");</script>"#,
+        r"<script type=module>log(`π<\/sCrIpT >`);</script>",
+        r"<script>log('</scr\ipt>');</script>",
+        r"<script>log('<\/scr\ipt/>');</script>",
+        r"<script>log('</script\>');</script>",
+        r"<script>log(/[<\/script>]/);</script>",
+    ];
+    let fail = vec![r"<script>log('<\/scripture>');</script>", r"<script>log('<\/div>');</script>"];
+    Tester::new(NoUselessEscape::NAME, NoUselessEscape::PLUGIN, pass, fail)
+        .change_rule_path("test.html")
+        .expect_fix(vec![(
+            r"<script>log('<\/script><\/div>');</script>",
+            r"<script>log('<\/script></div>');</script>",
+            None,
+            FixKind::Suggestion,
+        )])
+        .test();
 }

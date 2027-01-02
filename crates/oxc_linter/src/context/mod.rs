@@ -8,7 +8,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::IdentifierReference;
 use oxc_cfg::ControlFlowGraph;
 use oxc_diagnostics::{OxcDiagnostic, Severity};
-use oxc_semantic::{IsGlobalReference, Semantic};
+use oxc_semantic::{IsGlobalReference, Semantic, SymbolId};
 use oxc_span::Span;
 
 #[cfg(debug_assertions)]
@@ -247,6 +247,12 @@ impl<'a> LintContext<'a> {
             return true;
         }
         self.env_contains_var(var)
+            || (self.is_html_script()
+                && self.parent.sub_hosts.iter().any(|script| {
+                    let semantic = script.semantic();
+                    semantic.source_type().is_script()
+                        && semantic.scoping().get_root_binding(var.into()).is_some()
+                }))
     }
 
     pub fn is_ecma_script_global(&self, var: &str) -> bool {
@@ -560,6 +566,18 @@ impl<'a> LintContext<'a> {
     /// For Vue files, this can be `FrameworkOptions::VueSetup` if we're in a `<script setup>` block.
     pub fn frameworks_options(&self) -> FrameworkOptions {
         self.parent.frameworks_options()
+    }
+
+    pub(crate) fn is_html_script(&self) -> bool {
+        self.frameworks_options() == FrameworkOptions::Html
+    }
+
+    // Other scripts and event handlers can read and write top-level bindings
+    // in a classic script. Module and local bindings stay private.
+    pub(crate) fn is_html_global(&self, symbol_id: SymbolId) -> bool {
+        self.is_html_script()
+            && self.source_type().is_script()
+            && self.scoping().symbol_scope_id(symbol_id) == self.scoping().root_scope_id()
     }
 
     pub fn other_file_hosts(&self) -> Vec<&ContextSubHost<'a>> {

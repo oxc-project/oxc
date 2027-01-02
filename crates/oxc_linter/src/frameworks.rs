@@ -110,6 +110,7 @@ pub fn has_jest_imports(module_record: &ModuleRecord) -> bool {
 
 pub enum FrameworkOptions {
     Default,  // default
+    Html,     // context is inside an HTML `<script>`
     VueSetup, // context is inside `<script setup>`
 }
 

@@ -58,6 +58,9 @@ declare_oxc_lint!(
     /// Requires `const` declarations for variables that are never
     /// reassigned after their initial declaration.
     ///
+    /// In HTML files, this rule skips global bindings in classic scripts
+    /// because other scripts and event handlers can reassign them.
+    ///
     /// #### Ignored Files
     /// This rule ignores `.svelte` and `.vue` files entirely. Oxlint only parses the
     /// `<script>` blocks of these files, so a binding that the template reassigns looks
@@ -481,6 +484,10 @@ impl PreferConst {
         is_for_in_of: bool,
         ctx: &LintContext<'_>,
     ) -> bool {
+        if ctx.is_html_global(symbol_id) {
+            return false;
+        }
+
         let symbol_table = ctx.scoping();
 
         // Get all references to this symbol
@@ -1789,4 +1796,27 @@ fn test_try_destructuring_ts() {
         .expect_fix(fix)
         .with_snapshot_suffix("try_destructuring_ts")
         .test_and_snapshot();
+}
+
+#[test]
+fn test_html() {
+    use crate::tester::Tester;
+
+    let pass = vec![
+        "<script>let count = 0;</script><script>count++;</script>",
+        r#"<script>let open = false;</script><button onclick="open = !open">"#,
+    ];
+    let fail = vec![
+        "<script>function f() { let x = 1; }</script>",
+        "<script>{ let x = 1; }</script>",
+        "<script type=module>let x = 1;</script>",
+    ];
+    Tester::new(PreferConst::NAME, PreferConst::PLUGIN, pass, fail)
+        .change_rule_path("test.html")
+        .expect_fix(vec![(
+            "<script>let count = 0; function f() { let x = 1; }</script>",
+            "<script>let count = 0; function f() { const x = 1; }</script>",
+            None,
+        )])
+        .test();
 }

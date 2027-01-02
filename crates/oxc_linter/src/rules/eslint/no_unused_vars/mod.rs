@@ -95,6 +95,9 @@ declare_oxc_lint!(
     /// Enums and namespaces are treated the same as variables, classes,
     /// functions, etc.
     ///
+    /// In HTML files, this rule skips global bindings in classic scripts
+    /// because other scripts and event handlers can use them.
+    ///
     /// #### Ignored Files
     /// This rule ignores `.d.ts`, `.astro`, `.svelte` and `.vue` files entirely. Variables,
     /// classes, interfaces, and types declared in `.d.ts` files are generally
@@ -264,7 +267,8 @@ impl NoUnusedVars {
         exported_names: &rustc_hash::FxHashSet<&str>,
         last_used: &mut Option<LastUsedParameter>,
     ) {
-        if self.vars.is_local() && symbol.is_in_global_scope() {
+        if ctx.is_html_global(symbol.id()) || (self.vars.is_local() && symbol.is_in_global_scope())
+        {
             return;
         }
 
