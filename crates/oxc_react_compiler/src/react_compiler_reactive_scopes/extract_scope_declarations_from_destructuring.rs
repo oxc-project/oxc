@@ -14,14 +14,15 @@ use oxc_allocator::CloneIn;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_str::format_ident;
 
-use crate::react_compiler_hir::{
-    DeclarationId, IdentifierId, IdentifierName, InstructionKind, InstructionValue, LValue,
-    ParamPattern, Place, ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock,
-    ReactiveStatement, ReactiveValue, environment::Environment, visitors,
-};
-
-use crate::react_compiler_reactive_scopes::visitors::{
-    ReactiveFunctionTransform, Transformed, transform_reactive_function,
+use crate::{
+    react_compiler_hir::{
+        DeclarationId, IdentifierId, IdentifierName, InstructionKind, InstructionValue, LValue,
+        ParamPattern, Place, ReactiveFunction, ReactiveInstruction, ReactiveScopeBlock,
+        ReactiveStatement, ReactiveValue, environment::Environment, visitors,
+    },
+    react_compiler_reactive_scopes::visitors::{
+        ReactiveFunctionTransform, Transformed, transform_reactive_function,
+    },
 };
 
 // =============================================================================

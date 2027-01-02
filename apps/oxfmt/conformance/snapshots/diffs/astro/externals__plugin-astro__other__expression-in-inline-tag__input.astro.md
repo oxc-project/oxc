@@ -12,46 +12,24 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -1,5 +1,14 @@
+@@ -1,5 +1,3 @@
 -<span class="class"
 -  >{['long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'expression'].join(
 -    '',
 -  )}</span
 ->
-+<span class="class">{[
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'long',
-+  'expression',
-+].join('')}</span>
++<span class="class">{
++  ['long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'expression'].join('')
++}</span>
 
 `````
 
 ### Actual (oxfmt)
 
 `````astro
-<span class="class">{[
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'long',
-  'expression',
-].join('')}</span>
+<span class="class">{
+  ['long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'long', 'expression'].join('')
+}</span>
 
 `````
 

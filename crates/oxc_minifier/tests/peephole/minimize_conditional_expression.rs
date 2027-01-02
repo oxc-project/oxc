@@ -1,6 +1,9 @@
+use oxc_span::SourceType;
+
 use crate::{
     CompressOptions, CompressOptionsKeepNames, default_options, test, test_options, test_same,
-    test_same_options, test_target,
+    test_same_options, test_same_options_source_type, test_same_smallest, test_smallest,
+    test_target,
 };
 
 #[test]
@@ -43,8 +46,10 @@ fn minimize_conditional_exprs() {
     test("a ? b : b", "a, b");
     test("a ? true : false", "a");
     test("a ? false : true", "a");
-    test("a ? a : b", "a || b");
-    test("a ? b : a", "a && b");
+    test_same("v = a ? a : b");
+    test_same("v = a ? b : a");
+    test("function f(a) { return a ? a : b }", "function f(a) { return a || b }");
+    test("function f(a) { return a ? b : a }", "function f(a) { return a && b }");
     test("a ? b ? c : d : d", "a && b ? c : d");
     test("a ? b : c ? b : d", "a || c ? b : d");
     test("a ? c : (b, c)", "(a || b), c");
@@ -90,7 +95,27 @@ fn minimize_conditional_exprs() {
         "v = function(a) { return a != null ? a.b.c[d](e) : undefined }",
         "v = function(a) { return a?.b.c[d](e) }",
     );
+    test(
+        "function f(x) { return (x == null ? undefined : x.m)() }",
+        "function f(x) { return (0, x?.m)() }",
+    );
     test("var a; v = (a = _a) != null ? a.b.c[d](e) : undefined", "var a; v = (a = _a)?.b.c[d](e)");
+    for source in [
+        "var f = function inner(x) { return (inner = x) == null ? 0 : inner }",
+        "var f = function inner(x) { return (inner = x) == null ? void 0 : inner.m }",
+        "function f(eval, local) { return eval == null ? void 0 : eval('local') }",
+        "function f(eval, local) { eval != null && eval('local') }",
+        "function f(eval, local) { return eval == null ? void 0 : eval('local').x }",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &default_options());
+    }
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z).w }");
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z)(arg()) }");
+    test_same("function f(x) { return x == null ? void 0 : (x.y?.z)[key()] }");
+    test(
+        "function f(x) { return x == null ? void 0 : (x.y?.z)?.w }",
+        "function f(x) { return x?.y?.z?.w }",
+    );
     test("v = a != null ? a.b.c[d](e) : undefined", "v = a == null ? void 0 : a.b.c[d](e)"); // accessing global `a` may have a getter with side effects
     test(
         "v = function(a) { var undefined = 1; return a != null ? a.b.c[d](e) : undefined }",
@@ -108,9 +133,72 @@ fn minimize_conditional_exprs() {
 }
 
 #[test]
+fn merge_conditional_new_expressions() {
+    test(
+        "function f(x, y) { return x ? new y(1) : new y(2) }",
+        "function f(x, y) { return new y(x ? 1 : 2) }",
+    );
+    test("v = (x, y) => x ? new y(a, c) : new y(b, c)", "v = (x, y) => new y(x ? a : b, c)");
+    test("v = (x, y) => x ? new y(...a) : new y(...b)", "v = (x, y) => new y(...x ? a : b)");
+    test_smallest(
+        "export function f(x, y) { const z = x ? /* @__PURE__ */ new y(1) : new y(2) }",
+        "export function f(x, y) { new y(x ? 1 : 2) }",
+    );
+
+    test_same("v = (x, y) => x ? new y(1) : y(2)");
+    test_same("v = (x, y, z) => x ? new y(1) : new z(2)");
+    test_same("v = (x, y) => x ? new y(1) : new y(2, a)");
+    test_same("v = (x, y) => x ? new y(1, a) : new y(2, b)");
+    test_same("v = (x, y) => x ? new y(...a) : new y(b)");
+    test_same("v = (x, y) => x() ? new y(1) : new y(2)");
+    test_same("v = (x, y) => x ? new y.C(1) : new y.C(2)");
+}
+
+#[test]
+fn fold_common_sequence_suffix() {
+    test(
+        "function f(x, y) { if (x) { a(); finish(); return y } else { b(); finish(); return y } }",
+        "function f(x, y) { return x ? a() : b(), finish(), y }",
+    );
+    test(
+        "v = check() ? (a(), b(), end()) : (c(), end())",
+        "v = (check() ? (a(), b()) : c(), end())",
+    );
+    test("v = x ? (a(), (b(), y)) : (c(), b(), y)", "v = (x ? a() : c(), b(), y)");
+    test("(x ? (a(), obj.m) : (b(), obj.m))()", "(x ? a() : b(), obj.m)()");
+    test("x ? (a(), b(), c()) : (b(), c())", "x && a(), b(), c()");
+    test("x ? (b(), c()) : (a(), b(), c())", "x || a(), b(), c()");
+    test_same("v = x ? (a(), finish(), y) : (b(), finish(), z)");
+    test_same("v = x ? (a(), /* @__NOINLINE__ */ f()) : (b(), f())");
+    test_same("v = x ? (a(), f(tag`x`)) : (b(), f(tag`x`))");
+    test("v = x ? (a(), tag`x`, y) : (tag`x`, y)", "v = (x ? (a(), tag`x`) : tag`x`, y)");
+}
+
+#[test]
+fn merge_no_inline_calls() {
+    test_smallest(
+        "function f(x) { return x } export function run(flag) { return flag ? /* @__NOINLINE__ */ f(1) : /* @__NOINLINE__ */ f(2) }",
+        "function f(x) { return x } export function run(flag) { return /* @__NOINLINE__ */ f(flag ? 1 : 2) }",
+    );
+    test(
+        "v = (flag, f) => flag ? /*#__NOINLINE__*/ f(...a) : /*#__NOINLINE__*/ f(...b)",
+        "v = (flag, f) => /*#__NOINLINE__*/ f(...flag ? a : b)",
+    );
+    test_same_smallest(
+        "function f() { return work() } export function run(flag) { return flag ? f() : /* @__NOINLINE__ */ f() }",
+    );
+    test_same("v = (flag, f) => flag ? /* @__NOINLINE__ */ f(1) : f(2)");
+}
+
+#[test]
 fn compress_conditional() {
-    test("foo ? foo : bar", "foo || bar");
-    test("foo ? bar : foo", "foo && bar");
+    test_same("foo ? foo : bar");
+    test_same("foo ? bar : foo");
+    test("v = Math ? Math : b", "v = Math || b");
+    let mut options = default_options();
+    options.treeshake.unknown_global_side_effects = false;
+    test_options("v = foo ? foo : bar", "v = foo || bar", &options);
+    test_options("v = foo ? bar : foo", "v = foo && bar", &options);
     test_same("x.y ? x.y : bar");
     test_same("x.y ? bar : x.y");
 }

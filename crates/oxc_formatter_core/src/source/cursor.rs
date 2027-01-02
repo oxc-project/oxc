@@ -5,6 +5,11 @@
 //! What the items mean (comments) and where they are placed in the output stay consumer-owned.
 //! core only provides the ordering mechanics, the same split as `SourceText` (core addresses, consumers interpret).
 //!
+//! The cursor only moves forward, so ownership is a claim discipline, not attachment:
+//! a printer drains every item inside what it printed, before printing past it.
+//! An item left behind lands in a later drain's run (moved) or is never drained (lost);
+//! each consumer's AGENTS.md names how its language fails.
+//!
 //! Language crates alias it to their item type (`type Comments<'a> = SpanCursor<'a, CssComment>`),
 //! and compose it with `SourceText` + `spec::classify_gap` at their print sites:
 //! the cursor supplies positions, `SourceText` slices bytes, `classify_gap` interprets the gap.

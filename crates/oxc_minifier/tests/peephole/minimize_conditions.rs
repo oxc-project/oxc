@@ -1,4 +1,9 @@
-use crate::{test, test_same, test_smallest, test_target, test_target_same};
+use oxc_span::SourceType;
+
+use crate::{
+    default_options, test, test_options_source_type, test_same, test_same_options_source_type,
+    test_same_smallest, test_smallest, test_target, test_target_same,
+};
 
 /** Check that removing blocks with 1 child works */
 #[test]
@@ -77,7 +82,7 @@ fn test_fold_one_child_blocks() {
     );
 
     test_same("function f(){foo()}");
-    test_same("switch(x){case y: foo()}");
+    test("switch(x){case y: foo()}", "x === y && foo();");
     test(
         "try{foo()}catch(ex){bar()}finally{baz()}",
         "try { foo(); } catch { bar(); } finally { baz(); }",
@@ -143,6 +148,31 @@ fn test_combine_ifs3() {
     test(
         "function f() {if (x) return 1; if (y) {g();f()}}",
         "function f() { if (x) return 1; y && (g(), f()) }",
+    );
+}
+
+#[test]
+fn test_minimize_returned_assignment() {
+    test_smallest("export function f(x,y){return x+=y}", "export function f(x,y){return x+y}");
+    test_smallest("export const f=(x,y)=>x*=y", "export const f=(x,y)=>x*y");
+    test_smallest("export function f(){let x=1;return x+=2}", "export function f(){return 3}");
+    test_smallest("export function f(x){return x^=g()}", "export function f(x){return x^g()}");
+
+    test_same_smallest("export function f(y){return x+=y}");
+    test_same_smallest("export function f(x,y){return x.p+=y}");
+    test_same_smallest("export function f(y){const x=g();return x+=y}");
+    test_same_smallest("export function f(x){return y=>x+=y}");
+    test_same_smallest("export function f(x){return x+=g(()=>x)}");
+    test_same_smallest("export function f(x){return x+=eval('()=>x')}");
+    test_same_smallest("export function f(x){for(;;)try{return x+=y}finally{if(g())continue}}");
+    test_same_smallest("export function f(x,y,z){return x+=y+z}");
+    test_same("function f(x,y){return x+=y}");
+
+    // In sloppy mode an escaped arguments object can observe a parameter write.
+    crate::test_same_options_source_type(
+        "function f(x){return x+=g(arguments)}",
+        oxc_span::SourceType::cjs().with_script(true),
+        &crate::CompressOptions::smallest(),
     );
 }
 
@@ -391,7 +421,7 @@ fn test_dangling_else() {
 
 #[test]
 fn test_minimize_hook() {
-    test("x ? x : y", "x || y");
+    test_same("x ? x : y");
     test_same("x.y ? x.y : x.z");
     test_same("x?.y ? x?.y : x.z");
     test_same("x?.y ? x?.y : x?.z");
@@ -477,16 +507,16 @@ fn test_fold_loop_break() {
 }
 
 #[test]
-#[ignore = "TODO: Conditional variable declaration folding not yet implemented"]
 fn test_fold_conditional_var_declaration() {
     test("if(x) var y=1;else y=2", "var y=x?1:2");
     test("if(x) y=1;else var y=2", "var y=x?1:2");
 
+    test_same("if(x) var y = function() {}; else y = function() {};");
     test_same("if(x) var y = 1; z = 2");
-    test_same("if(x||y) y = 1; var z = 2");
+    test("if(x||y) y = 1; var z = 2", "(x || y) && (y = 1); var z = 2");
 
     test_same("if(x) { var y = 1; print(y)} else y = 2 ");
-    test_same("if(x) var y = 1; else {y = 2; print(y)}");
+    test("if(x) var y = 1; else {y = 2; print(y)}", "if(x) var y = 1; else y = 2, print(y)");
 }
 
 #[test]
@@ -905,7 +935,10 @@ fn test_coercion_substitution_unknown_type() {
 
 #[test]
 fn test_coercion_substitution_all_type() {
-    test_same("export var x = /** @type {*} */ ({});\nif (x != null) throw 'a';\n");
+    test(
+        "export var x = /** @type {*} */ ({});\nif (x != null) throw 'a';\n",
+        "export var x = (/** @type {*} */ {});\nif (x != null) throw 'a';",
+    );
     test_same("export var x = /** @type {*} */ (1);\nif (x != 0) throw 'a';\n");
 }
 
@@ -1112,6 +1145,22 @@ fn test_compress_conditional_expression_inside() {
     );
     // logs `x, g`, but `g, x` if merged
     test_same("let a = []; x() ? a[g()] = 1 : a[g()] = 2, console.log(a)");
+    // A captured `var` can change from `undefined` to its initial value during the await.
+    test_same("export async function f() { await p ? o.x = 1 : o.x = 2 } var o = {}");
+    test_same("export const f = async o => await p ? o[k] = 1 : o[k] = 2; var k = 'x'");
+    // A hoisted function can run before the initializer even when declared after it.
+    test_same("f(); export var o = {}; export async function f() { await 1 ? o.x = 1 : o.x = 2 }");
+    test_same(
+        "var o = {}; export async function f() { await 1 ? o.x = 1 : o.x = 2 } f(); var o = {}",
+    );
+    test(
+        "export function f(p) { p ? o.x = 1 : o.x = 2 } var o = {}",
+        "export function f(p) { o.x = p ? 1 : 2 } var o = {}",
+    );
+    test(
+        "export function f(o) { return async p => await p ? o.x = 1 : o.x = 2 }",
+        "export function f(o) { return async p => o.x = await p ? 1 : 2 }",
+    );
     // outputs `1`, but throws a TDZ ReferenceError if merged
     // (merging reads `a` before the `await` suspension during which `let a` is initialized)
     test(
@@ -1299,11 +1348,27 @@ fn test_derived_constructor_this_in_nested_class_computed_key() {
 
 #[test]
 fn test_fold_is_null_or_undefined() {
-    test("v = foo === null || foo === undefined", "v = foo == null");
-    test("v = foo === undefined || foo === null", "v = foo == null");
-    test("v = foo === null || foo === void 0", "v = foo == null");
-    test("v = foo === null || foo === void 0 || foo === 1", "v = foo == null || foo === 1");
-    test("v = foo === 1 || foo === null || foo === void 0", "v = foo === 1 || foo == null");
+    test_same("v = foo === null || foo === void 0");
+    test_same("v = foo !== void 0 && foo !== null");
+    test_same("v = (foo = get()) === null || foo === void 0");
+    test_options_source_type(
+        "var foo; v = foo === null || foo === void 0",
+        "var foo; v = foo == null",
+        SourceType::script(),
+        &default_options(),
+    );
+
+    let test_local = |source: &str, expected: &str| {
+        test(
+            &format!("function f(foo, _foo) {{ {source} }}"),
+            &format!("function f(foo, _foo) {{ {expected} }}"),
+        );
+    };
+    test_local("v = foo === null || foo === undefined", "v = foo == null");
+    test_local("v = foo === undefined || foo === null", "v = foo == null");
+    test_local("v = foo === null || foo === void 0", "v = foo == null");
+    test_local("v = foo === null || foo === void 0 || foo === 1", "v = foo == null || foo === 1");
+    test_local("v = foo === 1 || foo === null || foo === void 0", "v = foo === 1 || foo == null");
     test_same("v = foo === void 0 || bar === null");
     test(
         "var undefined = 1; v = foo === null || foo === undefined",
@@ -1312,29 +1377,56 @@ fn test_fold_is_null_or_undefined() {
     test_same("v = foo !== 1 && foo === void 0 || foo === null");
     test_same("v = foo.a === void 0 || foo.a === null"); // cannot be folded because accessing foo.a might have a side effect
 
-    test("v = foo !== null && foo !== undefined", "v = foo != null");
-    test("v = foo !== undefined && foo !== null", "v = foo != null");
-    test("v = foo !== null && foo !== void 0", "v = foo != null");
-    test("v = foo !== null && foo !== void 0 && foo !== 1", "v = foo != null && foo !== 1");
-    test("v = foo !== 1 && foo !== null && foo !== void 0", "v = foo !== 1 && foo != null");
-    test("v = foo !== 1 || foo !== void 0 && foo !== null", "v = foo !== 1 || foo != null");
+    test_local("v = foo !== null && foo !== undefined", "v = foo != null");
+    test_local("v = foo !== undefined && foo !== null", "v = foo != null");
+    test_local("v = foo !== null && foo !== void 0", "v = foo != null");
+    test_local("v = foo !== null && foo !== void 0 && foo !== 1", "v = foo != null && foo !== 1");
+    test_local("v = foo !== 1 && foo !== null && foo !== void 0", "v = foo !== 1 && foo != null");
+    test_local("v = foo !== 1 || foo !== void 0 && foo !== null", "v = foo !== 1 || foo != null");
     test_same("v = foo !== void 0 && bar !== null");
 
-    test("v = (_foo = foo) === null || _foo === undefined", "v = (_foo = foo) == null");
-    test("v = (_foo = foo) === null || _foo === void 0", "v = (_foo = foo) == null");
-    test("v = (_foo = foo.bar) === null || _foo === undefined", "v = (_foo = foo.bar) == null");
-    test("v = (_foo = foo) !== null && _foo !== undefined", "v = (_foo = foo) != null");
-    test("v = (_foo = foo) === undefined || _foo === null", "v = (_foo = foo) == null");
-    test("v = (_foo = foo) === void 0 || _foo === null", "v = (_foo = foo) == null");
-    test(
+    test_local("v = (_foo = foo) === null || _foo === undefined", "v = (_foo = foo) == null");
+    test_local("v = (_foo = foo) === null || _foo === void 0", "v = (_foo = foo) == null");
+    test_local(
+        "v = (_foo = foo.bar) === null || _foo === undefined",
+        "v = (_foo = foo.bar) == null",
+    );
+    test_local("v = (_foo = foo) !== null && _foo !== undefined", "v = (_foo = foo) != null");
+    test_local("v = (_foo = foo) === undefined || _foo === null", "v = (_foo = foo) == null");
+    test_local("v = (_foo = foo) === void 0 || _foo === null", "v = (_foo = foo) == null");
+    test_local(
         "v = (_foo = foo) === null || _foo === void 0 || _foo === 1",
         "v = (_foo = foo) == null || _foo === 1",
     );
-    test(
+    test_local(
         "v = _foo === 1 || (_foo = foo) === null || _foo === void 0",
         "v = _foo === 1 || (_foo = foo) == null",
     );
     test_same("v = (_foo = foo) === void 0 || bar === null");
+}
+
+#[test]
+fn test_fold_identical_logical_operands() {
+    test(
+        "function f(x) { return [x && x, x || x, x ?? x, ++x] }",
+        "function f(x) { return [x, x, x, ++x] }",
+    );
+    test("import { x } from 'mod'; use(x ?? x)", "import { x } from 'mod'; use(x)");
+    test("function f(x) { return delete (x || x) }", "function f(x) { return !0 }");
+    test_options_source_type(
+        "function f(eval, code) { return (eval && eval)(code) }",
+        "function f(eval, code) { return (0, eval)(code) }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same("function f(x, y) { return [x && y, x.key || x.key, x() ?? x()] }");
+    test_same("use(unknown && unknown, unknown || unknown, unknown ?? unknown)");
+    test_same_options_source_type(
+        "function f(x) { with (obj) return x && x }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type("var x; use(x || x)", SourceType::script(), &default_options());
 }
 
 #[test]

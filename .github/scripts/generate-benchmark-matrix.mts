@@ -14,7 +14,6 @@ import { getCrateDependencies } from "./utils.mts";
 interface MatrixEntry {
   component: string;
   feature: string;
-  mode: string;
 }
 
 // All available benchmark components
@@ -80,21 +79,6 @@ function checkGlobalChanges(changedFiles: string[]): boolean {
 }
 
 /**
- * Map component to its feature
- * @param component - Component name
- * @returns Feature name
- */
-function getFeatureForComponent(component: string): string {
-  if (component === "linter") {
-    return "linter";
-  }
-  if (component === "react_compiler") {
-    return "react_compiler";
-  }
-  return "compiler";
-}
-
-/**
  * Build matrix entries for components.
  * `pipeline` additionally runs the memory instrument in the same job.
  * @param components - Component names
@@ -103,38 +87,8 @@ function getFeatureForComponent(component: string): string {
 function buildMatrixEntries(components: string[]): MatrixEntry[] {
   return components.map((component) => ({
     component,
-    feature: getFeatureForComponent(component),
-    mode: component === "pipeline" ? "simulation,memory" : "simulation",
+    feature: component,
   }));
-}
-
-/** Cache of cargo tree results keyed by feature */
-const depsCache = new Map<string, string[]>();
-
-/**
- * Get dependencies for a specific benchmark component
- * @param component - Component name
- * @returns Array of dependency names
- */
-function getComponentDependencies(component: string): string[] {
-  const feature = getFeatureForComponent(component);
-
-  const cached = depsCache.get(feature);
-  if (cached) {
-    return cached;
-  }
-
-  const deps = getCrateDependencies("oxc_benchmark", {
-    features: feature,
-    noDefaultFeatures: true,
-  });
-
-  if (deps.length === 0) {
-    console.error(`Warning: Could not get dependencies for ${component} (feature: ${feature})`);
-  }
-
-  depsCache.set(feature, deps);
-  return deps;
 }
 
 /**
@@ -149,7 +103,10 @@ function isComponentAffected(component: string, changedFiles: string[]): boolean
   }
 
   // Get component dependencies
-  const dependencies = getComponentDependencies(component);
+  const dependencies = getCrateDependencies("oxc_benchmark", {
+    features: component,
+    noDefaultFeatures: true,
+  });
   console.error(`Component ${component} dependencies: ${dependencies.join(", ")}`);
 
   // Check if any dependency files changed

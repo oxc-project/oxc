@@ -4,6 +4,103 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🚀 Features
+
+- b3e0130 formatter_graphql: Format comments-only files (#32487) (Yuji Sugiura)
+- 15323fa oxfmt: List files newly formatted without plugins in `--migrate prettier` (#32477) (Yuji Sugiura)
+- 7ae9640 oxfmt: Format `.jsonld` files as JSON (#32155) (Studnicky)
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 45329af oxfmt: Migrate global bracketSameLine in --migrate biome (#32258) (Clean)
+- e2ac7fb formatter: Break a long cast inside its parens as the callee of `new` (#32249) (Yuji Sugiura)
+- 804218c formatter: Prevent comments from breaking code or getting lost around parens, `static` and statement heads (#32248) (Yuji Sugiura)
+- d766a69 formatter: Add parens to a variable named `await` or `yield` before `as`, `in` or `of` (#32246) (Yuji Sugiura)
+- 806de83 formatter: Make comment formatting consistent and idempotent, part 6 (#32167) (Yuji Sugiura)
+- 5936a15 formatter: Make comment formatting consistent and idempotent, part 5 (#32116) (Yuji Sugiura)
+- c79ef74 formatter: Make comment formatting consistent and idempotent, part 4 (#32046) (Yuji Sugiura)
+- da2f7e6 formatter: Make comment formatting consistent and idempotent, part 2 (#31956) (Yuji Sugiura)
+- bacb478 formatter: Make comment formatting consistent and idempotent, part 1 (#31828) (Yuji Sugiura)
+- ddbc747 oxfmt: Migrate `lineEnding` in `--migrate biome` (#32236) (Thejesh)
+- 3648a70 formatter_htmlish: Keep elements in a block or an Astro expression inline in an SVG `<text>` (#32158) (Yuji Sugiura)
+- 127db77 formatter_yaml: Bump oxc-yaml-parser to 0.0.10 (#32156) (Yuji Sugiura)
+- db5ecbc oxfmt: Don't let an ignore file ignore its own directory (#31929) (Yunfei He)
+
+### 📚 Documentation
+
+- 0cbac7a oxfmt: State how to skip Svelte and Astro files in the option descriptions (#32481) (Yuji Sugiura)
+- 1280a34 formatter: Classify the JS/TS conformance differences (#32121) (Yuji Sugiura)
+- 36f13e8 oxfmt: Correct the languages each option affects (#32242) (Yuji Sugiura)
+- c47b341 oxfmt: Correct when `htmlWhitespaceSensitivity` applies to Astro (#31882) (Sonsu/이성수)
+
+## [0.84.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- d970b18 oxfmt: [**BREAKING**] Format `.svelte` natively (#31593) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 910aa93 build: Target baseline x86-64 on Linux by upgrading cc to 1.15.0 (#31845) (Cameron)
+- 0d3ba58 formatter_htmlish,oxfmt: Parse embedded JS as an ES module where its reader runs it as one (#31794) (Yuji Sugiura)
+- 9d78176 formatter_htmlish,formatter: Lay out markup in an Astro `{}` in parens as JSX's in every `compressHTML` mode (#31787) (Yuji Sugiura)
+- adbd1e3 formatter_htmlish,formatter: Follow `jsxSingleQuote` for the attributes htmlish writes in an Astro `jsx` template (#31608) (Yuji Sugiura)
+- d0a48f3 formatter_htmlish,formatter: Astro start-tag comments, custom element classes, and whitespace that renders (#31600) (Yuji Sugiura)
+- e21033d formatter: Do not indent a binary expression again in a `with` object (#31786) (Yuji Sugiura)
+- 5646f1b formatter: Print a comment in right-edge dropped parens after the expression on the first pass (#31603) (Yuji Sugiura)
+- 7c6c075 formatter_graphql: Keep escapes in string literals as written (#31596) (Yuji Sugiura)
+- e66a51b oxfmt: Keep `.editorconfig` `max_line_length` in `--migrate prettier` (#31537) (Yuji Sugiura)
+- ae820fe parser: Reject parameter initializers in TypeScript signatures without bodies (#31494) (Cameron)
+- 0893376 parser: Reject trailing commas in TypeScript type argument lists (#31491) (Cameron)
+- 3e14cc1 formatter_htmlish,formatter,oxfmt: Resolve the htmlish known issues (#31467) (Yuji Sugiura)
+- 11cbda8 formatter_htmlish,oxfmt: Lay out hugged interpolations by one rule across dialects (#31465) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 62ac508 formatter_core: Propagate group expansion lazily in the printer, and skip flat groups by their summary in fits (#31065) (Yuji Sugiura)
+
+## [0.83.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- 753cafc oxfmt: [**BREAKING**] Format `.astro` natively (#31008) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 96e3fd6 oxfmt: Support `--no-ignore=<KIND>` (#25358) (Yuji Sugiura)
+- c2d4d16 oxlint: Support `--no-ignore=<KIND>` (#25356) (Yuji Sugiura)
+- f24f40a oxfmt: Bump prettier to 3.10.2 and prettier-plugin-svelte to 4.2.0 (#31113) (Yuji Sugiura)
+- 2d89f54 formatter/htmlish: Print a part its compiler rejects as written, Astro's too (#31106) (Yuji Sugiura)
+- c80ac13 formatter: Write a host's markup in embedded JS, and print what the host masks as it wrote it (#30913) (Yuji Sugiura)
+- affb481 formatter: Format Angular 22.3's `++` and `--`, and bump `oxc-htmlish-parser` to 0.0.17 (#31105) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 61686aa formatter_htmlish,oxfmt: Fail the format on JS errors in Astro `{}` (#31304) (Yuji Sugiura)
+- 19123e2 formatter_core,formatter: Keep the escape of a `${` split across embedded texts (#31296) (Yuji Sugiura)
+- e635b3b formatter_markdown: Restart line width after a hard break (#31158) (Yuji Sugiura)
+- b5bdd82 formatter_css: Space a comment as an element of the value, and keep the comments before a name's or key's `:` (#31138) (Yuji Sugiura)
+- 132e911 formatter: Print a suppressed directive's `;` per `semi`, and put a suppressed node's added `;` before its same-line comment (#31117) (Yuji Sugiura)
+- 0f0a272 formatter_htmlish,oxfmt: Keep a `class`'s whitespace under `sortTailwindcss.preserveWhitespace` (#31110) (Yuji Sugiura)
+- 5412323 formatter_htmlish: Keep Astro's line break after `<pre>` before a `{}`, and a user element named as the host's children (#31109) (Yuji Sugiura)
+- f8d1f86 formatter_htmlish: Keep an element of glued comments on one line where Prettier breaks its items (#31108) (Yuji Sugiura)
+- 8fd6fc2 formatter_core,formatter_htmlish,formatter_markdown,oxfmt: Take no indention on an empty line after a literal line, and resume a markdown `<script>` body's text at its column (#30941) (Yuji Sugiura)
+- f549b31 formatter_core,formatter: Resolve host IR spliced into an embedded child against the host's roots (#30940) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 97d18d6 oxlint,oxfmt: Read only the requested Vite+ settings (#30759) (MK (fengmk2))
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+- cac6bf7 formatter_htmlish,oxfmt: Record two Astro divergences, and name Angular's oracle and its promise across releases (#31111) (Yuji Sugiura)
+- a91c919 oxfmt: Clarify steps for modifying Oxfmtrc and testing (#31010) (Yuji Sugiura)
+
 ## [0.82.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

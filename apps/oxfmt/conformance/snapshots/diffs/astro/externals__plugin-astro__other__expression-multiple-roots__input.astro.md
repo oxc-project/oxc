@@ -148,13 +148,13 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -1,25 +1,19 @@
--{hello ?? (
+@@ -1,25 +1,25 @@
+ {hello ?? (
 -  <><div></div>
 -    <div></div></>
--)}
-+{hello ?? <div></div>
-+<div></div>}
++  <div></div>
++  <div></div>
+ )}
  
  {hello ? (
 -  <><div></div>
@@ -166,22 +166,22 @@
 +  <span></span><span></span>
  )}
  
--{[].map((value) => (
+ {[].map((value) => (
 -  <><div>{value}</div>
 -    <h1>{value}</h1></>
--))}
-+{[].map((value) => <div>{value}</div>
-+<h1>{value}</h1>)}
++  <div>{value}</div>
++  <h1>{value}</h1>
+ ))}
  
  {[].map((value) => {
    console.log(value)
  
--  return (
+   return (
 -    <><div></div>
 -      <h1></h1></>
--  )
-+  return <div></div>
-+  <h1></h1>
++    <div></div>
++    <h1></h1>
+   )
  })}
 
 `````
@@ -189,8 +189,10 @@
 ### Actual (oxfmt)
 
 `````astro
-{hello ?? <div></div>
-<div></div>}
+{hello ?? (
+  <div></div>
+  <div></div>
+)}
 
 {hello ? (
   <div></div>
@@ -199,14 +201,18 @@
   <span></span><span></span>
 )}
 
-{[].map((value) => <div>{value}</div>
-<h1>{value}</h1>)}
+{[].map((value) => (
+  <div>{value}</div>
+  <h1>{value}</h1>
+))}
 
 {[].map((value) => {
   console.log(value)
 
-  return <div></div>
-  <h1></h1>
+  return (
+    <div></div>
+    <h1></h1>
+  )
 })}
 
 `````

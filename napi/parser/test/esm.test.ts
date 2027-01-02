@@ -111,6 +111,19 @@ describe("export type", () => {
     expect(ret.module.staticExports[0].entries.length).toBe(1);
     expect(ret.module.staticExports[0].entries[0].isType).toBe(isType);
   });
+
+  test.each([
+    ["test.d.ts", "export default function g(): void; export function k(): void;"],
+    [
+      "test.ts",
+      "export default function h(x: string): void; export default function h(x: unknown) {}",
+    ],
+  ])("function signatures are value exports in %s", (filename, source) => {
+    const ret = parseSync(filename, source);
+    expect(ret.errors).toEqual([]);
+    const entries = ret.module.staticExports.flatMap((declaration) => declaration.entries);
+    expect(entries.map((entry) => entry.isType)).toEqual([false, false]);
+  });
 });
 
 describe.each([false, true])("re-exported default imports (raw transfer: %s)", (rawTransfer) => {

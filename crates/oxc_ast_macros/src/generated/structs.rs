@@ -284,7 +284,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         (
             "Program",
             StructDetails {
-                field_order: Some(&[1, 0, 8, 3, 4, 5, 6, 7, 2]),
+                field_order: Some(&[1, 0, 9, 3, 4, 5, 6, 7, 2, 8]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1266,14 +1266,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             "NullLiteral",
             StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
-        (
-            "Comment",
-            StructDetails {
-                field_order: Some(&[0, 2, 1, 3, 4, 5, 6, 7]),
-                is_node: false,
-                is_transparent: false,
-            },
-        ),
+        ("Comment", StructDetails { field_order: None, is_node: false, is_transparent: false }),
         (
             "TSImportTypeQualifiedName",
             StructDetails {

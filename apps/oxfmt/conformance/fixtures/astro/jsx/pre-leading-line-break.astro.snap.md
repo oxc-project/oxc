@@ -11,6 +11,8 @@
 </pre></div>
 <textarea>
 {value}</textarea>
+<pre>
+{someVeryLongIdentifierName + anotherVeryLongIdentifierName + thirdIdentifierName}</pre>
 
 `````
 
@@ -32,5 +34,9 @@
 </div>
 <textarea>
 {value}</textarea>
+<pre>
+{someVeryLongIdentifierName +
+  anotherVeryLongIdentifierName +
+  thirdIdentifierName}</pre>
 
 `````

@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible Markdown formatter on `oxc_formatter_core`.
+Markdown formatter on `oxc_formatter_core`.
 Entry points and their contracts are documented in `src/format.rs`.
 
 Parses with [`oxc-markdown-parser`](https://github.com/oxc-project/oxc-markdown-parser).
@@ -27,7 +27,7 @@ Text is printed as written. Escapes are added in these places only:
 - a lone `===` / `---` word starting a line
 - a text's last `\` ending a line or right before a closing marker (it would be a hard break, or escape the marker)
 - a paragraph's first line that opens a block (`\- x`, `1\. x`; the rest of a paragraph a definition was split from)
-- link destinations / titles / labels
+- link destinations / titles (a reference label is never decoded or escaped, DIVERGENCES.md#reference-label-as-written)
 
 `print/text.rs` pushes a text that none of them touch whole, without splitting it into words;
 a new escape on text has to be excluded there too (a debug assertion compares it with the word-by-word path).

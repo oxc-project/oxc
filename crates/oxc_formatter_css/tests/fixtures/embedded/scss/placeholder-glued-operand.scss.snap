@@ -1,0 +1,45 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// Glued placeholders may be one word, so an operator next to them adds no space.
+width: 1 + `oxfmt_css_0``oxfmt_css_1` + 2;
+width: `oxfmt_css_2``oxfmt_css_3` + 2;
+width: `oxfmt_css_4` + `oxfmt_css_5` `oxfmt_css_6` + 2;
+width: calc(1px + `oxfmt_css_7``oxfmt_css_8` * 2);
+width: (1 + `oxfmt_css_9``oxfmt_css_10`);
+width: -`oxfmt_css_11``oxfmt_css_12`;
+width: 1 + `oxfmt_css_13`(30px);
+$a: `oxfmt_css_14``oxfmt_css_15` == 1;
+@include foo(not `oxfmt_css_16``oxfmt_css_17` and c);
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// Glued placeholders may be one word, so an operator next to them adds no space.
+width: 1 + `oxfmt_css_0``oxfmt_css_1` + 2;
+width: `oxfmt_css_2``oxfmt_css_3` + 2;
+width: `oxfmt_css_4` + `oxfmt_css_5` `oxfmt_css_6` + 2;
+width: calc(1px + `oxfmt_css_7``oxfmt_css_8` * 2);
+width: (1 + `oxfmt_css_9``oxfmt_css_10`);
+width: -`oxfmt_css_11``oxfmt_css_12`;
+width: 1 + `oxfmt_css_13`(30px);
+$a: `oxfmt_css_14``oxfmt_css_15` == 1;
+@include foo(not `oxfmt_css_16``oxfmt_css_17` and c);
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// Glued placeholders may be one word, so an operator next to them adds no space.
+width: 1 + `oxfmt_css_0``oxfmt_css_1` + 2;
+width: `oxfmt_css_2``oxfmt_css_3` + 2;
+width: `oxfmt_css_4` + `oxfmt_css_5` `oxfmt_css_6` + 2;
+width: calc(1px + `oxfmt_css_7``oxfmt_css_8` * 2);
+width: (1 + `oxfmt_css_9``oxfmt_css_10`);
+width: -`oxfmt_css_11``oxfmt_css_12`;
+width: 1 + `oxfmt_css_13`(30px);
+$a: `oxfmt_css_14``oxfmt_css_15` == 1;
+@include foo(not `oxfmt_css_16``oxfmt_css_17` and c);
+
+===================== End =====================

@@ -11,8 +11,9 @@
 //!
 //! Analogous to TS `PruneUnusedLabelsHIR.ts`.
 
-use crate::react_compiler_hir::{BlockId, BlockKind, GotoVariant, HirFunction, Terminal};
 use rustc_hash::FxHashMap;
+
+use crate::react_compiler_hir::{BlockId, BlockKind, GotoVariant, HirFunction, Terminal};
 
 pub fn prune_unused_labels_hir(func: &mut HirFunction) {
     // Phase 1: Identify label terminals whose body block immediately breaks

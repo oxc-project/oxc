@@ -56,7 +56,7 @@ pub(super) fn write_at_rule<'a>(at_rule: &AtRule<'a>, f: &mut CssFormatter<'_, '
 
     // Comments inside the params: the structured printers place them,
     // a commented String-params prelude prints them as written (below).
-    let region_end = statement::params_region_end(at_rule.block.as_ref(), at_rule.span().end, f);
+    let region_end = statement::params_region_end(at_rule.block.as_ref(), f);
     let has_params_comments = f
         .context()
         .comments()
@@ -1110,7 +1110,7 @@ fn write_import_prelude<'a>(import: &ImportPrelude<'a>, f: &mut CssFormatter<'_,
         }
         let commas = import.media.as_ref().map_or(&[][..], |media| media.comma_spans);
         // The prelude's span ends at its last word: the comments before the `;` are its too
-        let end = statement::params_region_end(None, prelude_end, f);
+        let end = f.context().terminator_bound().get();
         push_comment_words(&mut groups, commas, end, f);
         write_import_words(&groups, f);
         return;
@@ -1601,12 +1601,7 @@ fn write_media_query_list<'a>(list: &MediaQueryList<'a>, f: &mut CssFormatter<'_
     // (a `//`, or a block comment ending its line, see `BlockCommentAfter::Space`);
     // without either a single query never breaks, and dropping the indent avoids
     // leaking a level into an embedded `${}` placeholder break (a media value is flat text, like Prettier).
-    let source = f.context().source_text();
-    let breaks_inside = f
-        .context()
-        .comments()
-        .iter_before(list.span().end)
-        .any(|&c| comments::breaks_after(c, source));
+    let breaks_inside = value::has_breaking_comment_before(list.span().end, f);
     if list.queries.len() > 1 || breaks_inside {
         write!(f, group(&indent(&body)));
     } else {
@@ -1871,10 +1866,12 @@ fn write_media_feature<'a>(feature: &MediaFeature<'a>, f: &mut CssFormatter<'_, 
     match feature {
         MediaFeature::Plain(plain) => {
             write_media_feature_name(&plain.name, f);
-            value::write_colon(plain.colon_span.start, f);
-            write!(f, space());
-            value::flush_value_comments(plain.value.span().start, f);
-            write_media_feature_value(&plain.value, f);
+            value::write_key_colon_and_value(
+                plain.colon_span.start,
+                plain.value.span().start,
+                |f| write_media_feature_value(&plain.value, f),
+                f,
+            );
         }
         MediaFeature::Boolean(boolean) => {
             write_media_feature_name(&boolean.name, f);
@@ -1975,9 +1972,10 @@ fn write_supports_declaration<'a>(
             write!(f, soft_line_break_or_space());
         }
     }
-    statement::write_declaration_until(decl, Some(close), f);
-    // What the declaration's tail left (after an `!important`) stays inside the `)` too
-    value::flush_trailing_value_comments(close, f);
+    // Its `)` is its bound, not the `;` of the at-rule
+    let outer = f.context().terminator_bound().replace(close);
+    statement::write_declaration(decl, f);
+    f.context().terminator_bound().set(outer);
 }
 
 fn write_supports_in_parens<'a>(in_parens: &SupportsInParens<'a>, f: &mut CssFormatter<'_, 'a>) {

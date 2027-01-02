@@ -5,7 +5,7 @@ Known divergences live in DIVERGENCES.md.
 
 ## Overview
 
-Prettier compatible CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
+CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
 ### Forked parser
 
@@ -27,7 +27,7 @@ Prettier operates on `postcss` + three sub-parsers (`postcss-selector-parser`, `
 
 The shared policy applies; CSS specifics:
 
-- `oxc-css-parser` is error-tolerant via `parser.recoverable_errors()`, but any parse error still bails out
+- A recoverable error (`parser.recoverable_errors()`) bails out too
 - `TopLevelDeclaration`: a root declaration in Css and Scss, so standalone `format()` rejects it (oxc-css-parser AGENTS.md "Acceptance")
   - `format_to_ir()` parses a fragment (`CssRoot::Fragment`, the parser's `block_contents`): the root follows the rules inside a block, so it is a statement
     - `` css`display: flex;` `` is the dominant css-in-js shape, and MDN-style property snippets in Markdown code blocks
@@ -38,7 +38,7 @@ The shared policy applies; CSS specifics:
 `oxc-css-parser` does not attach comments to the AST;
 they are collected via `ParserBuilder::comments()` into a positional cursor over `CssComment { span, inline }` (`inline` = `//`).
 
-Ownership is a claim discipline, not attachment: each printer claims the comments inside what it prints, in source order.
+Ownership is `SpanCursor`'s claim discipline (its module doc); the claim points:
 
 - Statement level: `write_comments` before the statement (then `write_statement_separator`), `write_terminator_tail_comments` before its `;`
 - Value level: a comma group claims its own head (`write_comma_group`); a bare value has no group to do so,
@@ -84,16 +84,20 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 - `,` is a list SEPARATOR: a comment between an element and its comma stays BEFORE the comma
   - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line rules below)
   - Every comma writer routes through `write_group_comma` with the comma offset paired to its group (`split_comma_groups`, SCSS/Less `comma_spans`); a new comma site takes the pair too
-- `;` is a declaration TERMINATOR, and unlike JS (`oxc_formatter` prints `1; /* c */`) a block comment before it stays before it:
-  - `value /* c */;`, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`)
+- `;` is a declaration TERMINATOR, and unlike JS (`oxc_formatter` prints `1; /* c */`) a block comment before it stays before it,
+  as it may be part of the value (the tool binding below):
+  - Formatted, it joins the value's line at the last place it can: behind the block comments, before a `//` (`value /* c */; // d`),
+    uniformly for declarations, `$var` / `@var` values and `!flag`s (`terminator_bound`).
+    The comments after that `//` come along; the `//` itself is gone after compiling, so no tool binds it
+  - Suppressed, nothing joins a line: all up to the `;` prints as written, and none is added
+  - After a statement without one of its own (`a {}`, see `has_terminator`) it is stray: dropped, and the comments before it trail the statement
+    (a suppressed one keeps it when only whitespace is between, as in Prettier)
   - A tool binding, which makes it a MUST (FORMATTER_POLICY.md "Comment placement"):
     postcss keeps such a comment in the value's raw text, and plugins read it there,
     e.g. RTLCSS value directives (`padding: 1px 2px /*rtl:2px 1px*/;`); moved behind the `;`, it no longer changes the generated stylesheet
     - Settled: aligning with JS was tried and dropped for this, do not reopen it without a new argument about tool bindings
     - Nor is it JS's situation: JS's `;` is optional anywhere (ASI, so `semi: false` can drop it),
       while CSS's grammar requires a `;` between declarations (only one before `}` may go), so it is never the formatter's to drop
-  - A `//` before the `;` rides past it (`value; // c`), as the `;` cannot follow it on its line; the comments after that `//` come along.
-    It is gone after compiling, so no tool binds it
   - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md#terminator-gap-normalized
 - The positional cursor makes ownership a bounds discipline, not an attachment one:
   - a flush's upper bound must never extend past the next piece of user content,

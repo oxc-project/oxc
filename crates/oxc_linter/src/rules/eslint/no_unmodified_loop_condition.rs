@@ -146,7 +146,7 @@ impl LoopInfo {
     }
 }
 
-type ConditionSymbols = SmallVec<[(SymbolId, NodeId, bool); 2]>;
+type ConditionSymbols = SmallVec<(SymbolId, NodeId, bool), 2>;
 
 impl NoUnmodifiedLoopCondition {
     fn check_loop_condition<'a>(
@@ -162,7 +162,7 @@ impl NoUnmodifiedLoopCondition {
         let mut standalone_seen: FxHashSet<SymbolId> = FxHashSet::default();
         let mut grouped_symbols: FxHashMap<Span, ConditionSymbols> = FxHashMap::default();
         let mut grouped_seen: FxHashMap<Span, FxHashSet<SymbolId>> = FxHashMap::default();
-        let mut group_order: SmallVec<[Span; 2]> = SmallVec::new();
+        let mut group_order: SmallVec<Span, 2> = SmallVec::new();
         for symbol in collector.symbols {
             if let Some(group_span) = symbol.group_span {
                 if let std::collections::hash_map::Entry::Vacant(entry) =
@@ -189,7 +189,7 @@ impl NoUnmodifiedLoopCondition {
         }
 
         let mut modified_cache: FxHashMap<SymbolId, bool> = FxHashMap::default();
-        let mut diagnostics: SmallVec<[NodeId; 2]> = SmallVec::new();
+        let mut diagnostics: SmallVec<NodeId, 2> = SmallVec::new();
         let mut reported_symbols: FxHashSet<SymbolId> = FxHashSet::default();
 
         for (symbol_id, reference_node_id, report_independently) in standalone_symbols {
@@ -332,8 +332,8 @@ struct ConditionSymbolsCollector<'a, 'ctx> {
     ctx: &'ctx LintContext<'a>,
     check_conditional_expressions: bool,
     conditional_expression_depth: u32,
-    symbols: SmallVec<[ConditionSymbolInfo; 2]>,
-    group_stack: SmallVec<[Span; 4]>,
+    symbols: SmallVec<ConditionSymbolInfo, 2>,
+    group_stack: SmallVec<Span, 4>,
     dynamic_groups: FxHashSet<Span>,
 }
 

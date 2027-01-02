@@ -15,12 +15,15 @@
 //!
 //! Port of ValidateNoJSXInTryStatement.ts.
 
-use oxc_diagnostics::Diagnostics;
-use oxc_index::IndexSlice;
 use smallvec::SmallVec;
 
-use crate::diagnostics;
-use crate::react_compiler_hir::{BlockId, FunctionId, HirFunction, InstructionValue, Terminal};
+use oxc_diagnostics::Diagnostics;
+use oxc_index::IndexSlice;
+
+use crate::{
+    diagnostics,
+    react_compiler_hir::{BlockId, FunctionId, HirFunction, InstructionValue, Terminal},
+};
 
 pub fn validate_no_jsx_in_try_statement<'a>(
     func: &HirFunction<'a>,
@@ -28,7 +31,7 @@ pub fn validate_no_jsx_in_try_statement<'a>(
 ) -> Diagnostics {
     let mut error = Diagnostics::new();
     let has_memo_callbacks = functions.iter().any(|func| func.is_memo_callback);
-    let mut worklist: SmallVec<[_; 1]> = smallvec::smallvec![(func, false)];
+    let mut worklist: SmallVec<_, 1> = SmallVec::from([(func, false)]);
 
     while let Some((func, in_outer_try)) = worklist.pop() {
         let mut active_try_blocks: Vec<BlockId> = Vec::new();

@@ -2,7 +2,7 @@
 
 use rustc_hash::FxHashMap;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec, BitSet};
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
@@ -10,6 +10,7 @@ use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::{
     CompressOptions,
+    peephole::{InlineFunction, ObjectReads},
     symbol_liveness::SymbolLiveness,
     symbol_metadata::{FunctionSummary, MemberWriteEffect, PersistentSymbolMetadata},
     symbol_value::{ReferenceCounts, SymbolValue},
@@ -22,7 +23,7 @@ use crate::{
 /// - `usage` is dense and lives for the whole run, kept in step with the
 ///   references in the AST by the `TraverseCtx` helpers;
 /// - `values` and `seen_references` are dense scratch rebuilt for each peephole pass;
-/// - `persistent` is sparse metadata retained across passes;
+/// - `persistent` is dense metadata retained across passes;
 /// - `liveness` is stable observability metadata plus optional graph results.
 pub struct SymbolState<'a> {
     /// Read/write counts of each symbol's references that are still in the AST.
@@ -36,11 +37,14 @@ pub struct SymbolState<'a> {
     usage: ArenaVec<'a, ReferenceCounts>,
     /// Per-pass scratch indexed directly by dense semantic symbol IDs.
     ///
-    /// Sized once from `Scoping::symbols_len()`; no minifier pass mints new
-    /// symbols, so indexed writes intentionally panic if that contract changes.
+    /// New block temporaries extend all three dense tables together.
     values: IndexVec<SymbolId, Option<SymbolValue<'a>>>,
     pub(crate) seen_references: BitSet<'a>,
-    persistent: FxHashMap<SymbolId, PersistentSymbolMetadata>,
+    /// Normalize retains only functions referenced exclusively as `f.call(...)`.
+    pub(crate) explicit_receivers: ArenaHashMap<'a, SymbolId, usize>,
+    pub(crate) inline_functions: ArenaHashMap<'a, SymbolId, InlineFunction<'a>>,
+    pub(crate) object_reads: FxHashMap<SymbolId, ObjectReads<'a>>,
+    persistent: ArenaVec<'a, PersistentSymbolMetadata>,
     liveness: Option<SymbolLiveness<'a>>,
 }
 
@@ -68,9 +72,33 @@ impl<'a> SymbolState<'a> {
             usage,
             values,
             seen_references: BitSet::new_in(scoping.symbols_len(), allocator),
-            persistent: FxHashMap::default(),
+            explicit_receivers: ArenaHashMap::new_in(allocator),
+            inline_functions: ArenaHashMap::new_in(allocator),
+            object_reads: FxHashMap::default(),
+            persistent: ArenaVec::from_iter_in(
+                scoping.symbol_ids().map(|_| PersistentSymbolMetadata::default()),
+                &allocator,
+            ),
             liveness: SymbolLiveness::new_if_enabled(source_type, options, scoping, allocator),
         }
+    }
+
+    // Synthetic lexical locals cannot be exports, implicit observations or
+    // recursive function declarations. Those sets only cover source symbols.
+    pub(crate) fn add_temporary(&mut self, symbol: SymbolId, allocator: &'a Allocator) {
+        debug_assert_eq!(symbol.index(), self.usage.len());
+        if symbol.index() == self.seen_references.capacity() {
+            let extra = (symbol.index() / 8).max(16);
+            let mut seen = BitSet::new_in(symbol.index() + extra, allocator);
+            seen.union(&self.seen_references);
+            self.seen_references = seen;
+            self.usage.reserve_exact(extra);
+            self.persistent.reserve_exact(extra);
+            self.values.raw.reserve_exact(extra);
+        }
+        self.usage.push(ReferenceCounts::default());
+        self.persistent.push(PersistentSymbolMetadata::default());
+        self.values.push(None);
     }
 
     /// Clear values without releasing the buffer so the next pass stays on
@@ -139,31 +167,23 @@ impl<'a> SymbolState<'a> {
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {
-        self.persistent.entry(symbol_id).or_default().set_function_summary(summary);
+        self.persistent[symbol_id.index()].set_function_summary(summary);
     }
 
     pub fn clear_function_summary(&mut self, symbol_id: SymbolId) {
-        if let Some(metadata) = self.persistent.get_mut(&symbol_id) {
-            // Clear in place: removing this shared entry would also erase its
-            // monotone member-write effect.
-            metadata.set_function_summary(FunctionSummary::Unknown);
-        }
+        self.set_function_summary(symbol_id, FunctionSummary::Unknown);
     }
 
     pub fn function_summary(&self, symbol_id: SymbolId) -> FunctionSummary {
-        self.persistent
-            .get(&symbol_id)
-            .map_or(FunctionSummary::Unknown, PersistentSymbolMetadata::function_summary)
+        self.persistent[symbol_id.index()].function_summary()
     }
 
     pub fn record_member_write_effect(&mut self, symbol_id: SymbolId, effect: MemberWriteEffect) {
-        self.persistent.entry(symbol_id).or_default().record_member_write_effect(effect);
+        self.persistent[symbol_id.index()].record_member_write_effect(effect);
     }
 
     pub fn member_write_effect(&self, symbol_id: SymbolId) -> MemberWriteEffect {
-        self.persistent
-            .get(&symbol_id)
-            .map_or(MemberWriteEffect::None, PersistentSymbolMetadata::member_write_effect)
+        self.persistent[symbol_id.index()].member_write_effect()
     }
 
     /// Whether runtime semantics have an implicit observation channel that
@@ -172,6 +192,11 @@ impl<'a> SymbolState<'a> {
     /// case when Normalize recorded no such binding.
     pub fn is_implicitly_observable(&self, symbol_id: SymbolId) -> bool {
         self.liveness.as_ref().is_some_and(|liveness| liveness.is_implicitly_observable(symbol_id))
+    }
+
+    /// Whether an export declaration (`export const x`) declares the binding.
+    pub fn is_exported_declaration(&self, symbol_id: SymbolId) -> bool {
+        self.liveness.as_ref().is_some_and(|liveness| liveness.is_exported_declaration(symbol_id))
     }
 
     /// Whether post-flush graph analysis proved a function declaration

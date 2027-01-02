@@ -204,6 +204,24 @@ describe("parse", () => {
     });
   });
 
+  it.each([false, true])(
+    "omits type annotations from JS binding spans (rawTransfer: %s)",
+    (rawTransfer) => {
+      const code =
+        "/* 🌼 */ const x: T = a, { y }: U = b, [z]: V = c; try {} catch (err: unknown) {}";
+      const js = code.replace(/: (?:[TUV]|unknown)/g, (annotation) =>
+        " ".repeat(annotation.length),
+      );
+      const { program, errors } = parseSync("test.ts", code, {
+        astType: "js",
+        range: true,
+        rawTransfer,
+      });
+      expect(errors).toEqual([]);
+      expect(program).toEqual(parseSync("test.js", js, { range: true }).program);
+    },
+  );
+
   it("`Infinity` is represented as `Infinity` number", () => {
     const ret = parseSync("test.js", "1e+350");
     expect(ret.errors.length).toBe(0);

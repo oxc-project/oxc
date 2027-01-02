@@ -12,19 +12,45 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -21,11 +21,9 @@
-             </a>
+@@ -11,22 +11,24 @@
+   <main>
+     <h1 class="page_title">Changelog</h1>
+     <hr />
+     <ul class="posts" transition:name="post">
+-      {posts.map((post) => <li class="post">
+-        <div class="version_wrapper">
+-          <div class="version_info">
+-            <a href={`/releases/${post.id}`}>
+-              <div class="version_number">{post.data.versionNumber}</div>
+-              <FormattedDate class="date" date={post.data.date} />
+-            </a>
++      {posts.map((post) => (
++        <li class="post">
++          <div class="version_wrapper">
++            <div class="version_info">
++              <a href={`/releases/${post.id}`}>
++                <div class="version_number">{post.data.versionNumber}</div>
++                <FormattedDate class="date" date={post.data.date} />
++              </a>
++            </div>
            </div>
-         </div>
-         <div class="content">
+-        </div>
+-        <div class="content">
 -          {render(post).then(({ Content }) => (
 -            <Content />
 -          ))}
-+          {render(post).then(({ Content }) => <Content />)}
-         </div>
-       </li>)}
+-        </div>
+-      </li>)}
++          <div class="content">
++            {render(post).then(({ Content }) => (
++              <Content />
++            ))}
++          </div>
++        </li>
++      ))}
      </ul>
    </main>
+ </Layout>
 
 `````
 
@@ -45,19 +71,23 @@ posts.sort((a, b) => +b.data.date - +a.data.date)
     <h1 class="page_title">Changelog</h1>
     <hr />
     <ul class="posts" transition:name="post">
-      {posts.map((post) => <li class="post">
-        <div class="version_wrapper">
-          <div class="version_info">
-            <a href={`/releases/${post.id}`}>
-              <div class="version_number">{post.data.versionNumber}</div>
-              <FormattedDate class="date" date={post.data.date} />
-            </a>
+      {posts.map((post) => (
+        <li class="post">
+          <div class="version_wrapper">
+            <div class="version_info">
+              <a href={`/releases/${post.id}`}>
+                <div class="version_number">{post.data.versionNumber}</div>
+                <FormattedDate class="date" date={post.data.date} />
+              </a>
+            </div>
           </div>
-        </div>
-        <div class="content">
-          {render(post).then(({ Content }) => <Content />)}
-        </div>
-      </li>)}
+          <div class="content">
+            {render(post).then(({ Content }) => (
+              <Content />
+            ))}
+          </div>
+        </li>
+      ))}
     </ul>
   </main>
 </Layout>

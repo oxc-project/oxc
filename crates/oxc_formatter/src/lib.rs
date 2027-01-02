@@ -26,8 +26,9 @@ use oxc_parser::{ParseOptions, ParserReturn};
 // the text-in `format_to_ir`, or the special-purpose AST-in `format_program`.
 pub(crate) use crate::ast_nodes::{AstNode, AstNodes};
 pub use crate::embed_context::{
-    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn, JsRoot,
-    JsxMarkup, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
+    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HostSequence, HtmlInJsTemplate,
+    JsEmbeddedIn, JsRoot, JsxMarkup, MarkdownInJsTemplate, ParamsParens, ProgramLayout,
+    ProgramSemicolons,
 };
 // `JsFormatContext` is public solely as the type parameter of the returned `Formatted`;
 // its methods are not part of the public contract.
@@ -60,7 +61,7 @@ pub struct FormatReturn<'a> {
     ///
     /// Empty if the source could not be parsed at all (not valid UTF-8, or too long).
     pub source_text: &'a str,
-    /// The formatted program, or the first parse error.
+    /// The formatted program, or the first parse error, or the session's Tailwind sorting error.
     /// For now, any parse diagnostic is an error, even when the parser could recover.
     pub result: Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic>,
 }
@@ -90,7 +91,7 @@ pub fn format_with_session<'a>(
     options: JsFormatOptions,
 ) -> FormatReturn<'a> {
     let (source_text, program) = parse(source);
-    let result = program.map(|program| format_program_with_session(session, program, options));
+    let result = program.and_then(|program| format_program_with_session(session, program, options));
     FormatReturn { source_text, result }
 }
 
@@ -131,7 +132,8 @@ pub fn format_to_ir<'a>(
 
     // Fast path: a name, about half of a Vue template's values, prints as written with no parse (`FormatName`)
     if let Some(content) = print::FormatName::new(allocator, source_text, root, host_suffix) {
-        let js_context = JsFormatContext::new(content.name, source_type, &[], options);
+        let js_context =
+            JsFormatContext::new(content.name, source_type, &[], options, 0, allocator);
         let (ir, _) = formatter::build_ir(
             js_context,
             session,
@@ -171,13 +173,19 @@ pub fn format_to_ir<'a>(
     if embedded_in.template_expressions_only && options.trailing_commas == TrailingCommas::All {
         options.trailing_commas = TrailingCommas::Es5;
     }
-    let mut js_context =
-        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    let code_start = u32::try_from(prefix.len()).unwrap_or(0);
+    let mut js_context = JsFormatContext::new(
+        program.source_text,
+        program.source_type,
+        &program.comments,
+        options,
+        code_start,
+        allocator,
+    );
     js_context.set_embedded_in(embedded_in);
     if let Some(preformatted) = preformatted {
         // Its offsets are the code's: the program's less the wrapper's start
-        let shift = u32::try_from(prefix.len()).unwrap_or(0);
-        js_context.set_host_text(formatter::HostText::new(preformatted, shift));
+        js_context.set_host_text(formatter::HostText::new(preformatted, code_start));
     }
 
     let node = AstNode::new(program, AstNodes::Dummy());
@@ -207,7 +215,7 @@ pub fn format_to_ir<'a>(
 ///
 /// The `program` MUST be parsed via [`parse_for_format`] (formatter parse options + JSX enabling),
 /// the formatter may panic on the wrong parse options.
-/// No parse happens here, so there is no error to return.
+/// No parse happens here and no Tailwind sorter is installed, so there is no error to return.
 pub fn format_program<'a>(
     allocator: &'a Allocator,
     program: &'a Program<'a>,
@@ -218,6 +226,7 @@ pub fn format_program<'a>(
         program,
         options,
     )
+    .unwrap_or_else(|_| unreachable!("Only a Tailwind sorter can fail, and this session has none"))
 }
 
 /// Shared AST-in funnel for [`format_with_session`] / [`format_program`].
@@ -225,11 +234,17 @@ fn format_program_with_session<'a>(
     session: &FormatSession<'a>,
     program: &'a Program<'a>,
     options: JsFormatOptions,
-) -> Formatted<'a, JsFormatContext<'a>> {
+) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
     let node = AstNode::new(program, AstNodes::Dummy());
     // The only site that invokes the IR `formatter::format`
-    let context =
-        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    let context = JsFormatContext::new(
+        program.source_text,
+        program.source_type,
+        &program.comments,
+        options,
+        0,
+        session.allocator(),
+    );
     formatter::format(
         context,
         session,
@@ -251,17 +266,19 @@ pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
         source.set_source_type(source_type.with_jsx(true));
     }
 
-    let options = ParseOptions {
-        parse_regular_expression: false, // the formatter doesn't need regexes parsed
-        allow_return_outside_function: true, // accept all syntax the formatter may be handed
-        allow_v8_intrinsics: true,
-        preserve_parens: false, // MUST be false: the formatter panics otherwise
-        // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
-        // analysis on this AST, and semantic requires hashed `Ident`s.
-        enable_ident_hashes: cfg!(feature = "detect_code_removal"),
-    };
-    source.parse_with_options(options)
+    source.parse_with_options(PARSE_OPTIONS)
 }
+
+const PARSE_OPTIONS: ParseOptions = ParseOptions {
+    parse_regular_expression: false, // the formatter doesn't need regexes parsed
+    allow_return_outside_function: true, // accept all syntax the formatter may be handed
+    allow_v8_intrinsics: true,
+    preserve_parens: false, // MUST be false: the formatter panics otherwise
+    // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
+    // analysis on this AST, and semantic requires hashed `Ident`s.
+    enable_ident_hashes: cfg!(feature = "detect_code_removal"),
+    build_module_record: false,
+};
 
 /// Parse `source` and promote the `Program` to the arena lifetime.
 ///

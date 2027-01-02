@@ -28,6 +28,103 @@ fn test_keep_names(source_text: &str, expected: &str) {
 }
 
 #[test]
+fn test_inline_into_builtin_call_and_constructor() {
+    test(
+        "function f() { let x = read(); return parseInt(x, 10) }",
+        "function f() { return parseInt(read(), 10) }",
+    );
+    test(
+        "function f() { let x = read(); return Math.max(0, Number(x)) }",
+        "function f() { return Math.max(0, Number(read())) }",
+    );
+    test(
+        "function f() { let x = read(); return new Set(x) }",
+        "function f() { return new Set(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return new RegExp(x, 'g') }",
+        "function f() { return new RegExp(read(), 'g') }",
+    );
+    test_same("function f() { let x = read(); return parseInt(other(), x) }");
+    test_same("function f() { let x = read(); return new RegExp(other(), x) }");
+    test_same("function f() { let x = read(); return new Iterator(x) }");
+    test_same("function f() { let x = read(); return fetch(x) }");
+    test_same("function f() { let x = read(); return Number?.(x) }");
+    test_same("function f(Number) { let x = Number = read(); return Number(x) }");
+    test_same("function f(Set) { let x = Set = read(); return new Set(x) }");
+}
+
+#[test]
+fn test_inline_into_numeric_literal_method_argument() {
+    test(
+        "function f() { let x = read(); return (123).toString(x) }",
+        "function f() { return (123).toString(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return (1.25).toFixed(x) }",
+        "function f() { return (1.25).toFixed(read()) }",
+    );
+    test_same("function f() { let x = read(); return (123).toString(other(), x) }");
+    test_same("function f() { let x = read(); return (123).custom(x) }");
+    test_same("function f(n) { let x = read(); return n.toFixed(x) }");
+}
+
+#[test]
+fn test_inline_into_string_literal_method_argument() {
+    test(
+        "function f() { let x = read(); return 'abc'.includes(x) }",
+        "function f() { return 'abc'.includes(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return 'abc'.replace('a', x) }",
+        "function f() { return 'abc'.replace('a', read()) }",
+    );
+    test_same("function f() { let x = read(); return 'abc'.replace(other(), x) }");
+    test_same("function f() { let x = read(); return 'abc'.custom(x) }");
+    test_same("function f(s) { let x = read(); return s.includes(x) }");
+}
+
+#[test]
+fn test_inline_into_static_builtin_method_argument() {
+    test(
+        "function f() { let x = read(); return JSON.parse(x) }",
+        "function f() { return JSON.parse(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return Math.max(0, x) }",
+        "function f() { return Math.max(0, read()) }",
+    );
+    test(
+        "function f() { let x = read(); return Object.keys(x) }",
+        "function f() { return Object.keys(read()) }",
+    );
+    test(
+        "function f() { let x = read(); return Array.isArray(x) }",
+        "function f() { return Array.isArray(read()) }",
+    );
+    test_same("function f(JSON) { let x = read(); return JSON.parse(x) }");
+    test_same("function f() { let x = read(); return Math.custom(x) }");
+    test_same("function f() { let x = read(); return Math.max(other(), x) }");
+    test_same("function f() { let x = read(); return console.log(x) }");
+    test_same("function f() { let x = read(); return JSON.parse?.(x) }");
+}
+
+#[test]
+fn test_inline_into_regexp_method_argument() {
+    test(
+        r"function f(node) { let selector = getStaticStringValue(node.arguments[0]); if (/^#[\-A-Z_a-z][\w\-]*$/v.test(selector)) return node }",
+        r"function f(node) { if (/^#[\-A-Z_a-z][\w\-]*$/v.test(getStaticStringValue(node.arguments[0]))) return node }",
+    );
+    test(
+        "function f() { let x = read(); return /a/g.exec(x) }",
+        "function f() { return /a/g.exec(read()) }",
+    );
+    test_same("function f(re) { let x = read(); return re.test(x) }");
+    test_same("function f() { let x = read(); return /a/.custom(x) }");
+    test_same("function f() { let x = read(); return /a/.test(other(), x) }");
+}
+
+#[test]
 fn test_inline_single_use_variable() {
     test_same("function wrapper(arg0, arg1) {using x = foo; return x}");
     test_same("async function wrapper(arg0, arg1) { await using x = foo; return x}");
@@ -359,6 +456,18 @@ fn test_inline_into_tag_keeps_this() {
 
 #[test]
 fn test_inline_into_call_arguments() {
+    test_same("function f(x) { let a = x; return [import('m', (x = 3, {})), a] }");
+    test_same(
+        "function f(x) { let a = x; return [import('m', {get with(){return x = 3, {}}}), a] }",
+    );
+    test_same(
+        "function f(x) { let k = {get toString(){return x = 3, () => 'm'}}, a = x; return [import(k), a] }",
+    );
+    test(
+        "import {x} from 'x'; function f() { let a = x; return [import('m'), a] }",
+        "import {x} from 'x'; function f() { return [import('m'), x] }",
+    );
+
     test("function f(o, g) { var a = o.a; return g(a) }", "function f(o, g) { return g(o.a) }");
     test(
         "function f(o, g) { var a = o.a; return g(a, o.c) }",
@@ -397,6 +506,7 @@ fn test_inline_eval_alias_stays_indirect() {
         "function f(a) { const e = eval; return e?.('typeof a'); }",
         "function f(a) { return eval?.('typeof a'); }",
     );
+    test("function f() { const e = eval; return e``; }", "function f() { return eval``; }");
     test_script(
         "function f(a, eval) { const e = eval; return e('typeof a'); }",
         "function f(a, eval) { return (0, eval)('typeof a'); }",
@@ -477,8 +587,10 @@ fn test_inline_read_before_await_tdz() {
         "let iter = init({}), first = iter.next(); export let key = +ext(); function* init(obj) { let num = yield foo(); obj[key] = num } iter.next(0); export { first }",
         "let iter = function*(obj) { let num = yield foo(); obj[key] = num; }({}), first = iter.next(); export let key = +ext(); iter.next(0); export { first };",
     );
-    // `var` / parameter bindings are not TDZ-subject, so reordering the read
-    // past the await is safe and still merges.
+    // The outer `var` initializer can run during suspension.
+    test_same("export async function init(fn) { let num = await foo(); fn(v, num) } var v = ext()");
+    test_same("export function* init() { let num = yield foo(); v.x = num } var v = {}");
+    // Same-function `var` and parameter bindings are safe to read before suspension.
     test(
         "export async function init(fn, v) { let num = await foo(); fn(v, num) }",
         "export async function init(fn, v) { fn(v, await foo()) }",
@@ -510,6 +622,20 @@ fn test_inline_read_before_await_tdz() {
 
 #[test]
 fn test_inline_computed_key_before_side_effecting_replacement() {
+    test_same(
+        "export function init(x) { let obj = {get a(){return x = 3, 2}, set a(v){log(v)}}, old = x; obj.a += old }",
+    );
+    test_same(
+        "export function init(x, obj) { let key = {get toString(){return x = 3, () => 'a'}}, old = x; obj[key] ||= old }",
+    );
+    test_same(
+        "import { value } from 'x'; export function init() { let old = value; target ??= old }",
+    );
+    test(
+        "export function init(x, obj) { let old = x; obj.a += old }",
+        "export function init(x, obj) { obj.a += x }",
+    );
+
     // The RHS can reassign a computed-key binding, so the ordinary
     // reference-stability guard applies too. This parameter has no TDZ.
     test_same("export function init(obj, key) { let num = (key = 'y', foo()); obj[key] = num }");

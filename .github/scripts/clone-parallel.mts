@@ -19,10 +19,10 @@ interface CloneResult {
 }
 
 // Submodule commit SHAs - updated automatically by .github/workflows/update_submodules.yml
-const TEST262_SHA = "b0f0d0972a66d8d35665c16edba725889faef15b";
-const BABEL_SHA = "ab263aa580b7d5dfd995018a2bf7cf614c50e2da";
-const TYPESCRIPT_SHA = "7141cc0b494f07bdb0171029644c51ac451e267f";
-const ESTREE_CONFORMANCE_SHA = "bca764042dc93dc7b26e2e0c98b20c16b03c6f44";
+const TEST262_SHA = "3bdf15a6e251c469fea90cc613486b84272785a7";
+const BABEL_SHA = "47844bcdf682e78c2723cd3afa199577c97c4471";
+const TYPESCRIPT_SHA = "89f33179f4362995cc4a9d523e49493f52127b31";
+const ESTREE_CONFORMANCE_SHA = "b8074f81bafc225b026cce961ca7558386949469";
 const NODE_COMPAT_TABLE_SHA = "499beb6f1daa36f10c26b85a7f3ec3b3448ded23";
 
 const repoRoot = join(import.meta.dirname, "..", "..");

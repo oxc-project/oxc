@@ -107,6 +107,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for JsxRawSpace {
     }
 }
 
+/// `{" "}`: JSX's spelling of a space.
+/// `oxc_formatter_htmlish` reads it alike in Astro's `jsx` (`tree::build::is_jsx_space`), as this prints it as one: keep the two in step.
 pub fn is_whitespace_jsx_expression<'a>(
     child: &JSXExpressionContainer<'a>,
     comments: &Comments<'a>,

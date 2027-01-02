@@ -41,6 +41,13 @@ use test262_status::get_v8_test262_failure_paths;
 
 const HOST: &str = "http://localhost";
 
+/// V8 heap limit for each Node.js server.
+///
+/// Every test runs in a fresh `vm` context. V8's default limit (over 8 GB per process on
+/// 64-bit) lets discarded contexts pile up until one server per core exhausts the machine's
+/// memory, and tests then fail with timeouts.
+const NODE_MAX_OLD_SPACE_SIZE: &str = "--max-old-space-size=2048";
+
 static SKIP_FEATURES: &[&str] = &[
     // Node's version of V8 doesn't implement these
     "hashbang",
@@ -223,7 +230,7 @@ pub fn run(files: &[Test262File]) -> Vec<CoverageResult> {
 fn spawn_server() -> (Child, u16) {
     let path = workspace_root().join("src/runtime/runtime.js");
     let mut child = Command::new("node")
-        .args(["--experimental-vm-modules"])
+        .args([NODE_MAX_OLD_SPACE_SIZE, "--experimental-vm-modules"])
         .arg(&path)
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

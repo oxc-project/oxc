@@ -8,7 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{could_be_asi_hazard, outermost_paren_parent},
+    ast_util::{could_be_asi_hazard, has_comments_outside, outermost_paren_parent},
     context::LintContext,
     fixer::RuleFixer,
     rule::Rule,
@@ -71,10 +71,7 @@ impl Rule for PreferTemplate {
             ctx.diagnostic_with_fix(prefer_template_diagnostic(expr.span), |fixer| {
                 let source_text = fixer.source_text();
 
-                // Octal escape sequences (e.g. \033) and non-octal decimal escapes (\8, \9)
-                // are valid in string literals but illegal in template literals.
-                // Report the diagnostic but skip the autofix (matches ESLint's output: null).
-                if has_octal_or_non_octal_decimal_escape_in_binary(source_text, expr) {
+                if has_unsafe_operand(ctx, &expr.left) || has_unsafe_operand(ctx, &expr.right) {
                     return fixer.noop();
                 }
 
@@ -170,27 +167,18 @@ fn build_template_for_expr(
     format!("`${{{}{}{}}}`", text_before.unwrap_or(""), expr_text, text_after.unwrap_or(""))
 }
 
-// ---- Octal escape detection ----
-
-/// Check if a binary expression tree contains any string literals with octal
-/// or non-octal decimal escape sequences.
-fn has_octal_or_non_octal_decimal_escape_in_binary(
-    source_text: &str,
-    expr: &BinaryExpression,
-) -> bool {
-    has_octal_or_non_octal_decimal_escape_in_expr(source_text, &expr.left)
-        || has_octal_or_non_octal_decimal_escape_in_expr(source_text, &expr.right)
-}
-
-fn has_octal_or_non_octal_decimal_escape_in_expr(source_text: &str, expr: &Expression) -> bool {
-    match expr.without_parentheses() {
+/// Parentheses are stripped during interpolation, and template literals reject
+/// octal and non-octal decimal escapes that string literals can contain.
+fn has_unsafe_operand(ctx: &LintContext, expr: &Expression) -> bool {
+    let inner = expr.without_parentheses();
+    if has_comments_outside(expr.span(), inner.span(), ctx) {
+        return true;
+    }
+    match inner {
         Expression::BinaryExpression(binary) if binary.operator == BinaryOperator::Addition => {
-            has_octal_or_non_octal_decimal_escape_in_binary(source_text, binary)
+            has_unsafe_operand(ctx, &binary.left) || has_unsafe_operand(ctx, &binary.right)
         }
-        Expression::StringLiteral(lit) => {
-            let raw = &source_text[lit.span.start as usize + 1..lit.span.end as usize - 1];
-            check_octal_escape(raw)
-        }
+        Expression::StringLiteral(lit) => check_octal_escape(ctx.source_range(lit.span.shrink(1))),
         _ => false,
     }
 }
@@ -716,6 +704,10 @@ fn test() {
         ("`template`\n'bar' + baz", "`template`\n;`bar${  baz}`", None),
         ("'qux'\n'bar' + baz", "'qux'\n;`bar${  baz}`", None),
         ("foo;\n'bar' + baz", "foo;\n`bar${  baz}`", None),
+        ("'id: ' + (/* keep */ id)", "'id: ' + (/* keep */ id)", None),
+        ("'id: ' + (id /* keep */)", "'id: ' + (id /* keep */)", None),
+        ("'id: ' + (id + '!' /* keep */)", "'id: ' + (id + '!' /* keep */)", None),
+        ("'id: ' + (a /* keep */ * b)", "`id: ${  a /* keep */ * b}`", None),
     ];
 
     Tester::new(PreferTemplate::NAME, PreferTemplate::PLUGIN, pass, fail)

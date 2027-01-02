@@ -1,16 +1,83 @@
-//! Structs and macros for searching source for combinations of byte values.
+//! Search source text for combinations of byte values.
 //!
+//! * `skip_while` skips consecutive bytes which satisfy a predicate, a batch at a time.
 //! * `SafeByteMatchTable` is a lookup table type for byte values.
 //! * The `safe_byte_match_table!` macro creates those tables at compile time.
 //! * The `byte_search!` macro searches source text for the first byte matching a
 //!   `SafeByteMatchTable`.
 
+use super::SourcePosition;
+
 /// Batch size for searching
 pub const SEARCH_BATCH_SIZE: usize = 16;
 
-// `byte_search!` reads a batch from any position up to the end of source text,
+// `byte_search!` and `skip_while` read a batch from any position up to the end of source text,
 // without checking how many bytes of source text remain
 const _: () = assert!(SEARCH_BATCH_SIZE <= super::source::PADDING);
+
+/// Get the position of the first byte, at or after `pos`, which does not satisfy a predicate.
+/// Return that position, and the byte at it.
+///
+/// Does not check for the end of the source. The predicate does not match 0, so the search stops
+/// at a NUL character, or at the first byte of padding after the source text, if not before.
+/// Both produce 0. The caller must tell the two apart, if it handles them differently.
+///
+/// # SAFETY
+/// * `pos` must be in bounds of the source text, or at its end, and on a UTF-8 character boundary.
+/// * `matches(0)` must be `false`.
+/// * `matches` must return the same result for all non-ASCII bytes, so that the search
+///   cannot end in the middle of a multi-byte UTF-8 character.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+pub(super) unsafe fn skip_while(
+    mut pos: SourcePosition<'_>,
+    matches: impl Fn(u8) -> bool,
+) -> (SourcePosition<'_>, u8) {
+    debug_assert!(!matches(0));
+
+    if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
+        loop {
+            // SAFETY: `pos` is in bounds of the source text, or at its end. Source text is followed
+            // by at least `SEARCH_BATCH_SIZE` bytes of padding, so a batch can be read from it.
+            // `batch` is not used after this turn of the loop.
+            let batch = unsafe { pos.slice(SEARCH_BATCH_SIZE) };
+            let mut mask = 0u16;
+            for (i, &byte) in batch.iter().enumerate() {
+                mask |= u16::from(matches(byte)) << i;
+            }
+            if mask != u16::MAX {
+                let i = mask.trailing_ones() as usize;
+                // SAFETY: All bytes before byte `i` match, so none of them is 0. The first byte of
+                // padding is 0, so `pos + i` is in bounds of the source text, or at its end.
+                // Caller guarantees `matches` does not end a search inside a UTF-8 character.
+                pos = unsafe { pos.add(i) };
+                return (pos, batch[i]);
+            }
+            // SAFETY: All bytes of the batch match, so none of them is padding (see above)
+            pos = unsafe { pos.add(SEARCH_BATCH_SIZE) };
+        }
+    }
+
+    loop {
+        // SAFETY: `pos` is in bounds of the source text, or at its end
+        let byte = unsafe { pos.read() };
+        if !matches(byte) {
+            return (pos, byte);
+        }
+        // SAFETY: `byte` matches, so it is not 0, so `pos` is not at the end of the source text
+        pos = unsafe { pos.add(1) };
+    }
+}
+
+/// Check whether a byte matches any of a set of delimiters.
+///
+/// Tests all of them, without short-circuiting.
+#[expect(clippy::inline_always)]
+#[expect(clippy::needless_bitwise_bool, reason = "Short-circuiting prevents vectorization")]
+#[inline(always)]
+pub(super) fn matches_any<const N: usize>(byte: u8, delimiters: [u8; N]) -> bool {
+    delimiters.into_iter().fold(false, |matched, delimiter| matched | (byte == delimiter))
+}
 
 /// Safe byte matcher lookup table.
 ///
@@ -298,12 +365,6 @@ pub(crate) use safe_byte_match_table;
 /// the two are handled the same way, or where what follows the search tells them apart
 /// (e.g. dispatching on the byte to a byte handler). `continue_if` is not supported.
 ///
-/// Where the table's pattern does not match 0, the same search is available by replacing
-/// `handle_eof` with `stop_at_nul: true`. The search still ends at a NUL character, or the end
-/// of the source, and produces 0. The caller must tell the two apart, and continue the search
-/// if it is a NUL character. This is for where the byte which is searched for is tested first,
-/// so that the test for 0 is off the common path.
-///
 /// # SAFETY
 ///
 /// This macro consumes bytes from `lexer.source` according to the provided `SafeByteMatchTable`.
@@ -338,22 +399,6 @@ macro_rules! byte_search {
         // Without `handle_eof`, a zero byte ends the search, so the pattern must match 0
         const { assert!($table.matches_nul()) };
 
-        byte_search! {
-            lexer: $lexer,
-            table: $table,
-            start: $start,
-            stop_at_nul: true,
-        }
-    }};
-
-    // Without `handle_eof`, with provided `start` position. Search stops at a zero byte,
-    // whether table matches 0 or not.
-    (
-        lexer: $lexer:ident,
-        table: $table:ident,
-        start: $start:ident,
-        stop_at_nul: true,
-    ) => {{
         let mut pos = $start;
         let byte = byte_search!(@scan $table, pos);
 

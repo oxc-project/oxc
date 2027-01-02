@@ -165,7 +165,7 @@ pub fn write_maybe_lowercase<'a>(value: &'a str, f: &mut CssFormatter<'_, 'a>) {
 /// Mirrors Prettier's `css-root` + `printSequence`.
 pub fn write_stylesheet<'a>(stylesheet: &Stylesheet<'a>, f: &mut CssFormatter<'_, 'a>) {
     let style_attribute = f.context().is_style_attribute();
-    statement::write_statement_sequence_bounded(
+    let last_end = statement::write_statement_sequence_bounded(
         stylesheet.statements,
         u32::MAX,
         style_attribute,
@@ -175,10 +175,9 @@ pub fn write_stylesheet<'a>(stylesheet: &Stylesheet<'a>, f: &mut CssFormatter<'_
     // Comments after the last statement (or in an otherwise empty file).
     let remaining = f.context().comments().take_remaining();
     if !remaining.is_empty() {
-        if let Some(last) = stylesheet.statements.last() {
+        if !stylesheet.statements.is_empty() {
             let source = f.context().source_text();
-            let prev_end = statement::stmt_end(last, f);
-            let gap = classify_gap(source.bytes_range(prev_end, remaining[0].span.start));
+            let gap = classify_gap(source.bytes_range(last_end, remaining[0].span.start));
             write_statement_separator(gap, style_attribute, f);
         }
         write_comments(remaining, style_attribute, f);

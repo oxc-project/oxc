@@ -5,6 +5,10 @@
 #![expect(clippy::mutable_key_type)]
 // Rule::from_configuration returns Result but documenting errors is not useful here.
 #![expect(clippy::missing_errors_doc)]
+#![expect(
+    clippy::try_from_instead_of_from_str,
+    reason = "Replacing TryFrom<&str> would break existing callers of the linter API"
+)]
 
 use std::{path::Path, rc::Rc};
 
@@ -36,9 +40,9 @@ use oxc_diagnostics::OxcDiagnostic;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_estree_tokens::update_tokens_as_js;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_parser::Token;
+use oxc_parser::{Source, Token};
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use oxc_span::Span;
+use oxc_span::{SourceType, Span};
 
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use crate::external_linter::GlobalsAndEnvs;
@@ -355,27 +359,16 @@ impl Linter {
         js_allocator_pool: Option<&AllocatorPool>,
         rule_timing_store: Option<&RuleTimingStore>,
     ) -> (Vec<Message>, Option<DisableDirectives>) {
-        let ResolvedLinterState { rules, config, external_rules } = self.config.resolve(path);
+        let ResolvedLinterState { rules, config, external_rules, react_compiler_env_options } =
+            self.config.resolve(path);
         let mut timing_recorder = TIMINGS.then(|| RuleTimingRecorder::with_capacity(rules.len()));
 
-        // The shared React Compiler run takes its environment additions from the
-        // `react/capitalized-calls` rule's resolved options, and runs the passes
-        // that only report `Todo` and `Invariant` when their rules are enabled.
-        let mut react_compiler_env_options = rules
-            .iter()
-            .find_map(|(rule, _)| match rule {
-                RuleEnum::ReactCapitalizedCalls(rule) => Some(rule.react_compiler_env_options()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        react_compiler_env_options.report_todo_and_invariant = rules
-            .iter()
-            .any(|(rule, _)| matches!(rule, RuleEnum::ReactTodo(_) | RuleEnum::ReactInvariant(_)));
-
-        let mut ctx_host = Rc::new(
-            ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
-                .with_react_compiler_env_options(react_compiler_env_options),
-        );
+        let mut host = ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
+            .with_react_compiler_env_options(react_compiler_env_options);
+        if self.options.fix.is_some() && !self.options.with_ignore_fixes {
+            host.automatic_fix_rules = Some(std::sync::Arc::clone(&rules));
+        }
+        let mut ctx_host = Rc::new(host);
 
         #[cfg(debug_assertions)]
         let mut current_diagnostic_index = 0;
@@ -558,6 +551,11 @@ impl Linter {
 
         let ctx_host = Rc::get_mut(ctx_host).unwrap();
 
+        if self.options.with_ignore_fixes {
+            // JS diagnostics arrive after the AST and comment references have been cleared.
+            ctx_host.current_sub_host().prepare_disable_fixes();
+        }
+
         // We need a `&mut Program` here, but `Semantic` only contains a `&Program`, along with `&` references
         // to all other nodes in the AST.
         //
@@ -668,7 +666,14 @@ impl Linter {
         // Copy source text to the fixed-size allocator.
         // We have to allocate source text first, because the JS deserializer expects source text
         // to be later in the buffer than all other strings in the AST, and the allocator bumps downwards.
-        let new_source_text = js_allocator.alloc_str(original_source_text);
+        //
+        // Copy it via `Source`, which writes `Source::PADDING` zero bytes after it.
+        // `deserializeStr` in JS-side deserializer relies on this.
+        // `into_str` cannot fail, because the `Source` was created from a `&str`.
+        let new_source_text =
+            Source::from_str(original_source_text, SourceType::default(), js_allocator)
+                .into_str()
+                .unwrap();
 
         // If file has a hashbang, add it to comments.
         // It will be converted to a `Shebang` comment on JS side.
@@ -773,6 +778,9 @@ impl Linter {
             Utf8ToUtf16::new(source_text)
         };
 
+        let (first_non_ascii_offset, last_non_ascii_char_end_offset) =
+            span_converter.non_ascii_offsets();
+
         // Convert the end of the (trimmed) source text to the UTF-16 offsets used by JS plugins.
         let mut source_text_utf16_len = source_text_utf8_end;
         if let Some(mut converter) = span_converter.converter() {
@@ -815,6 +823,8 @@ impl Linter {
             data_offset: program_offset,
             tokens_offset,
             tokens_len,
+            first_non_ascii_offset,
+            last_non_ascii_char_end_offset,
             is_ts,
             is_jsx,
             has_bom,
@@ -956,6 +966,10 @@ impl Linter {
             }
             Err(LintFileFailure { message: error, timings }) => {
                 self.record_external_timings(rule_timing_store, external_rules, timings);
+
+                // All JS plugin diagnostics for this file are lost, including those from rules which
+                // did not throw, so we can't tell which directives would have suppressed one.
+                ctx_host.disable_directives().mark_all_disable_directives_used();
 
                 let message =
                     format!("Error running JS plugin.\nFile path: {path_string}\n{error}");

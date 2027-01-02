@@ -192,3 +192,18 @@ pub fn build_translations(source_text: &str, translations: &mut Vec<Translation>
         process_slice(last_chunk, offset);
     }
 }
+
+/// Get offset of the first non-ASCII byte in `source_text`, relative to start of `source_text`.
+///
+/// `char_end` must be the end of the first non-ASCII character in `source_text`, relative to start
+/// of `source_text`. `build_translations` adds a `Translation` for each non-ASCII character,
+/// so that's the `utf8_offset` of the first [`Translation`] which [`build_translations`] added
+/// to the table, minus the `offset` passed to [`build_translations`].
+pub fn first_non_ascii(source_text: &str, char_end: u32) -> u32 {
+    // The character starts at the char boundary at or before its last byte.
+    // Cast cannot truncate because source text is less than `u32::MAX` bytes long
+    // (bounded by `MAX_LEN`, defined in `oxc_parser`).
+    #[expect(clippy::cast_possible_truncation)]
+    let first = source_text.floor_char_boundary(char_end as usize - 1) as u32;
+    first
+}

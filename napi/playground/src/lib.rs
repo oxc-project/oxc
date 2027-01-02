@@ -26,10 +26,10 @@ use oxc::{
     transformer::{TransformOptions, Transformer},
 };
 use oxc_formatter::{
-    ArrowParentheses, AttributePosition, BracketSameLine, BracketSpacing, CustomGroupDefinition,
-    Expand, GroupEntry, ImportModifier, ImportSelector, JsFormatOptions, OperatorPosition,
-    QuoteProperties, QuoteStyle, Semicolons, SortImportsOptions, SortOrder, TrailingCommas,
-    default_groups, default_internal_patterns,
+    ArrowParentheses, BracketSpacing, CustomGroupDefinition, GroupEntry, ImportModifier,
+    ImportSelector, JsFormatOptions, ObjectWrap, OperatorPosition, QuoteProperties, QuoteStyle,
+    Semicolons, SortImportsOptions, SortOrder, TrailingCommas, default_groups,
+    default_internal_patterns,
 };
 use oxc_formatter_core::{IndentStyle, IndentWidth, LineEnding, LineWidth};
 use oxc_linter::{
@@ -211,13 +211,14 @@ impl Oxc {
             allow_return_outside_function: parser_options.allow_return_outside_function,
             preserve_parens: parser_options.preserve_parens,
             allow_v8_intrinsics: parser_options.allow_v8_intrinsics,
+            build_module_record: true,
             ..ParseOptions::default()
         };
         let source = Source::from_str(source_text, source_type, allocator);
         let ParserReturn { program, diagnostics, module_record, .. } =
             source.parse_with_options(parser_options);
         self.diagnostics.extend(diagnostics);
-        (program, module_record)
+        (program, module_record.unwrap())
     }
 
     fn build_semantic<'a>(
@@ -462,11 +463,12 @@ impl Oxc {
             format_options.indent_width = width;
         }
 
-        if let Some(ref end_of_line) = options.end_of_line
-            && let Ok(ending) = end_of_line.parse::<LineEnding>()
-        {
-            format_options.line_ending = ending;
-        }
+        format_options.line_ending = match options.end_of_line.as_deref() {
+            Some("lf") => LineEnding::Lf,
+            Some("crlf") => LineEnding::Crlf,
+            Some("cr") => LineEnding::Cr,
+            _ => format_options.line_ending,
+        };
 
         if let Some(print_width) = options.print_width
             && let Ok(width) = LineWidth::try_from(print_width)
@@ -484,70 +486,60 @@ impl Oxc {
                 if jsx_single_quote { QuoteStyle::Single } else { QuoteStyle::Double };
         }
 
-        if let Some(ref quote_props) = options.quote_props
-            && let Ok(props) = quote_props.parse::<QuoteProperties>()
-        {
-            format_options.quote_properties = props;
-        }
+        format_options.quote_properties = match options.quote_props.as_deref() {
+            Some("as-needed") => QuoteProperties::AsNeeded,
+            Some("consistent") => QuoteProperties::Consistent,
+            Some("preserve") => QuoteProperties::Preserve,
+            _ => format_options.quote_properties,
+        };
 
-        if let Some(ref trailing_comma) = options.trailing_comma
-            && let Ok(commas) = trailing_comma.parse::<TrailingCommas>()
-        {
-            format_options.trailing_commas = commas;
-        }
+        format_options.trailing_commas = match options.trailing_comma.as_deref() {
+            Some("all") => TrailingCommas::All,
+            Some("es5") => TrailingCommas::Es5,
+            Some("none") => TrailingCommas::None,
+            _ => format_options.trailing_commas,
+        };
 
         if let Some(semi) = options.semi {
             format_options.semicolons =
                 if semi { Semicolons::Always } else { Semicolons::AsNeeded };
         }
 
-        if let Some(ref arrow_parens) = options.arrow_parens {
-            let normalized =
-                if arrow_parens == "avoid" { "as-needed" } else { arrow_parens.as_str() };
-            if let Ok(parens) = normalized.parse::<ArrowParentheses>() {
-                format_options.arrow_parentheses = parens;
-            }
-        }
+        format_options.arrow_parentheses = match options.arrow_parens.as_deref() {
+            Some("always") => ArrowParentheses::Always,
+            Some("avoid") => ArrowParentheses::AsNeeded,
+            _ => format_options.arrow_parentheses,
+        };
 
         if let Some(bracket_spacing) = options.bracket_spacing {
             format_options.bracket_spacing = BracketSpacing::from(bracket_spacing);
         }
 
         if let Some(bracket_same_line) = options.bracket_same_line {
-            format_options.bracket_same_line = BracketSameLine::from(bracket_same_line);
+            format_options.bracket_same_line = bracket_same_line;
         }
 
         if let Some(single_attribute_per_line) = options.single_attribute_per_line {
-            format_options.attribute_position = if single_attribute_per_line {
-                AttributePosition::Multiline
-            } else {
-                AttributePosition::Auto
-            };
+            format_options.single_attribute_per_line = single_attribute_per_line;
         }
 
-        if let Some(ref object_wrap) = options.object_wrap {
-            let normalized = match object_wrap.as_str() {
-                "preserve" => "auto",
-                "collapse" => "never",
-                _ => object_wrap.as_str(),
-            };
-            if let Ok(expand) = normalized.parse::<Expand>() {
-                format_options.expand = expand;
-            }
-        }
+        format_options.object_wrap = match options.object_wrap.as_deref() {
+            Some("preserve") => ObjectWrap::Preserve,
+            Some("collapse") => ObjectWrap::Collapse,
+            _ => format_options.object_wrap,
+        };
 
-        if let Some(ref operator_position) = options.experimental_operator_position
-            && let Ok(position) = operator_position.parse::<OperatorPosition>()
-        {
-            format_options.operator_position = position;
-        }
+        format_options.operator_position = match options.experimental_operator_position.as_deref() {
+            Some("start") => OperatorPosition::Start,
+            Some("end") => OperatorPosition::End,
+            _ => format_options.operator_position,
+        };
 
         if let Some(ref sort_imports_config) = options.sort_imports {
-            let order = sort_imports_config
-                .order
-                .as_ref()
-                .and_then(|o| o.parse::<SortOrder>().ok())
-                .unwrap_or_default();
+            let order = match sort_imports_config.order.as_deref() {
+                Some("desc") => SortOrder::Desc,
+                _ => SortOrder::Asc,
+            };
 
             let custom_groups = sort_imports_config.custom_groups.as_ref().map_or_default(|cgs| {
                 cgs.iter()

@@ -62,13 +62,23 @@ impl<'a, 'b: 'a, 't> NameSymbolCollector<'a, 'b, 't> {
 
     fn collect(self) -> BitSet<'t> {
         let mut symbol_ids = BitSet::new_in(self.scoping.symbols_len(), self.allocator);
+        let mut written = BitSet::new_in(self.scoping.symbols_len(), self.allocator);
+        for index in 0..self.scoping.references_len() {
+            let reference = self.scoping.get_reference(ReferenceId::from_usize(index));
+            if reference.is_write()
+                && let Some(symbol_id) = reference.symbol_id()
+            {
+                written.set_bit(symbol_id.index());
+            }
+        }
         self.scoping
             .symbol_ids()
             .filter(|symbol_id| {
                 let decl_node =
                     self.ast_nodes.get_node(self.scoping.symbol_declaration(*symbol_id));
                 self.is_name_set_declare_node(decl_node, *symbol_id)
-                    || self.has_name_set_reference_node(*symbol_id)
+                    || (written.has_bit(symbol_id.index())
+                        && self.has_name_set_reference_node(*symbol_id))
             })
             .for_each(|symbol_id| symbol_ids.set_bit(symbol_id.index()));
         // A redeclaration can also name the function: `var foo; var foo = function () {}`.
@@ -146,8 +156,11 @@ impl<'a, 'b: 'a, 't> NameSymbolCollector<'a, 'b, 't> {
     }
 
     fn is_name_set_reference_node(&self, reference_id: ReferenceId) -> bool {
-        let node_id = self.scoping.get_reference(reference_id).node_id();
-        let parent_node_id = self.ast_nodes.parent_id(node_id);
+        let reference = self.scoping.get_reference(reference_id);
+        if !reference.is_write() {
+            return false;
+        }
+        let parent_node_id = self.ast_nodes.parent_id(reference.node_id());
         match self.ast_nodes.kind(parent_node_id) {
             // Check for direct assignment: foo = function() {}
             AstKind::AssignmentExpression(assign_expr) => {
@@ -347,6 +360,17 @@ mod test {
         assert_eq!(collect(function_only(), "var foo; foo ||= function() {}"), data("foo"));
         assert_eq!(collect(function_only(), "var foo = 1; foo &&= function() {}"), data("foo"));
         assert_eq!(collect(function_only(), "var foo; foo ??= function() {}"), data("foo"));
+        assert_eq!(
+            collect(
+                function_only(),
+                "let foo, obj; use(foo); obj.prop = () => {}; { foo = () => {} }"
+            ),
+            data("foo")
+        );
+        assert_eq!(
+            collect(class_only(), "let local; use(local); external = class {}"),
+            FxHashSet::default()
+        );
     }
 
     #[test]

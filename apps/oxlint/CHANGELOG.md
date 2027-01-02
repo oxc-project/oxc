@@ -4,6 +4,102 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.100.0] - 2026-12-28
+
+### 🚀 Features
+
+- c0b123a linter/eslint/preserve-caught-error: Support `errorClassNames` (#32278) (Cameron)
+- fdb1a4d linter/eslint/sort-keys: Support `ignoreComputedKeys` (#32275) (Cameron)
+- 2378d35 linter/eslint/max-nested-callbacks: Support `checkConstructorCallCallbacks` (#32267) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 6350c82 linter: Keep line disable comments out of multiline text (#32444) (Cameron)
+- 6a46711 linter/plugins: Match Oxlint disable directive boundaries and multiline comments (#32397) (Cameron)
+- fb3d8be linter/import/no-duplicates: Avoid merging imports that the configured style would split (#32426) (Cameron)
+- 2d8acf3 linter/eslint/no-extra-boolean-cast: Limit `enforceForLogicalOperands` to `&&` and `||` (#32281) (Cameron)
+- 95981c6 linter/plugins: Keep disable directives when a JS plugin throws (#32123) (Yagiz Nizipli)
+- 7324537 linter/no-duplicate-imports: Match ESLint for side-effect imports and allowSeparateTypeImports (#30718) (ithrforu)
+
+### ⚡ Performance
+
+- 89c1575 oxlint: Build plugin line indices without per-line match arrays (#32431) (Cameron)
+- ea12e9f oxlint: Skip token indexing for adjacent comment queries in comment-free files (#32427) (Cameron)
+- 4c48d6a oxlint: Reuse deserialized comments in JavaScript plugin range queries (#32428) (Cameron)
+- 157f8e7 oxlint: Render JSON diagnostics and summary into one buffer (#32382) (Cameron)
+- 5eb919e linter/plugins: Read sourceType without deserializing the AST (#32074) (YT)
+
+## [1.99.0] - 2026-12-21
+
+### 💥 BREAKING CHANGES
+
+- 2390e12 syntax,ast: [**BREAKING**] Add arena-backed `NodeIdCounter` to Program (#31021) (Cameron)
+
+### 🚀 Features
+
+- 5a74bcf minifier: Merge consecutive exported declarations (#31708) (Dunqing)
+- e4bc240 allocator: Fixed-size allocators never allocate at very start of block (#31445) (overlookmotel)
+- 560afe3 parser: Align `Source`'s contents on 64 (#31369) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 910aa93 build: Target baseline x86-64 on Linux by upgrading cc to 1.15.0 (#31845) (Cameron)
+- 8d992cb codegen: Preserve comments using node IDs (#31578) (Cameron)
+- d816572 linter/plugins: Prevent V8 shrinking in-object space of AST nodes (#31347) (overlookmotel)
+
+### ⚡ Performance
+
+- 2b23d90 react-compiler,linter: Exit early on files without React code (#31661) (lauren)
+- a5c4556 linter: Skip AST nodes and CFG for files only parsed as imports (#31692) (Sebastian)
+- 3e62f71 linter,diagnostics: Find report positions in one pass per file (#31691) (Sebastian)
+- 7231de5 napi/parser, linter/plugins: Remove error branches from enum raw transfer deserializers (#31636) (overlookmotel)
+- 6322873 str: `JSStr` store length and flags packed in a `u64` (#31451) (overlookmotel)
+- 6423c09 napi/parser, linter/plugins: Inline fast path for string deserialization (#31302) (overlookmotel)
+- 420193a napi/parser, linter/plugins: Check 16 bytes at a time for non-ASCII when deserializing strings (#31370) (overlookmotel)
+- c36aac2 napi/parser, linter/plugins: Faster deserialization of `Option`s (#31446) (overlookmotel)
+- 2af1f28 napi/parser, linter/plugins: Define raw transfer deserializers as `const` arrow functions (#31352) (overlookmotel)
+- 8741b77 linter/plugins: Create AST nodes via class instead of Object.create (#31306) (YT)
+
+## [1.98.0] - 2026-12-14
+
+### 💥 BREAKING CHANGES
+
+- cba4c31 oxlint: [**BREAKING**] Change bare `--no-ignore` to disable all ignore sources (#25357) (Yuji Sugiura)
+- 147b401 allocator: [**BREAKING**] Release fixed-size blocks in `Arena`'s drop (#31074) (overlookmotel)
+
+### 🚀 Features
+
+- bffc6f0 minifier: Inline single-use function declarations at direct calls in nested functions (#31214) (Cameron)
+- 6f11f75 napi/parser, linter/plugins: Make raw transfer supported on all NodeJS versions and Bun (#31166) (overlookmotel)
+- c2d4d16 oxlint: Support `--no-ignore=<KIND>` (#25356) (Yuji Sugiura)
+- b963584 allocator, napi/parser, oxlint/plugins: Fixed-size allocators use `mmap` on Linux (#31150) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d2bc467 linter/plugins: Check runtime supports JS plugins before loading them (#31172) (overlookmotel)
+- d5d6a69 linter/plugins: Create buffers for JS plugins without NAPI-RS `Uint8Array` (#31168) (overlookmotel)
+- 1d732fc linter/plugins: `getNodeByRangeIndex` handle undefined properties (#31178) (overlookmotel)
+- 782bd2c napi/parser, linter/plugins: `rawTransferSupported` return false for Electron (#31077) (overlookmotel)
+- 4ba48f1 linter: Treat `*.test-d.*` and `*.spec-d.*` files as test files (#30837) (oxc-captain[bot])
+- 3648ea7 napi/parser, linter/plugins: Create raw transfer buffers on Rust side (#30892) (overlookmotel)
+
+### ⚡ Performance
+
+- b72bec4 napi/parser, linter/plugins: Fast path for deserializing strings in ASCII head and tail of source text (#31301) (overlookmotel)
+- 2b98053 napi/parser, linter/plugins: Avoid searching source for first non-ASCII byte on JS side (#31300) (overlookmotel)
+- 2670d58 linter/plugins: Simplify creating buffers for tokens and comments (#31188) (overlookmotel)
+- 26c7696 linter/plugins: Send `ArrayBuffer` to JS instead of `Uint8Array` (#31170) (overlookmotel)
+- 97d18d6 oxlint,oxfmt: Read only the requested Vite+ settings (#30759) (MK (fengmk2))
+- 6313f72 napi/parser, linter/plugins: Inline primitive and Box helpers in raw transfer deserializers (#31017) (Cameron)
+- 3722196 napi/parser, linter/plugins: Pre-size arrays in raw transfer deserializers (#31013) (Cameron)
+- 3979c0e napi/parser, linter/plugins: Use `ArrayBuffer` for passing buffer to Rust in raw transfer (#30893) (overlookmotel)
+- 0e9514b napi/parser, linter/plugins: Receive raw transfer buffer via `RawTransferBuffer` (#30891) (overlookmotel)
+
+### 📚 Documentation
+
+- 339e39a linter/plugins: Correct outdated comment (#31171) (overlookmotel)
+- c05eb93 linter/plugins: Add comment about avoiding `async` function (#30934) (overlookmotel)
+
 ## [1.97.0] - 2026-12-07
 
 ### 💥 BREAKING CHANGES

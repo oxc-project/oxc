@@ -4,10 +4,10 @@ input_file: crates/oxc_react_compiler/fixtures/hoisted-declaration-with-scope.ts
 ---
 import { StaticText1, Stringify, identity, useHook } from "shared-runtime";
 /**
-* `button` and `dispatcher` must end up in the same memo block. It would be
-* invalid for `button` to take a dependency on `dispatcher` as dispatcher
-* is created later.
-*/
+ * `button` and `dispatcher` must end up in the same memo block. It would be
+ * invalid for `button` to take a dependency on `dispatcher` as dispatcher
+ * is created later.
+ */
 function useFoo(t0) {
 	const { onClose } = t0;
 	const button = StaticText1 ?? <Stringify primary={{

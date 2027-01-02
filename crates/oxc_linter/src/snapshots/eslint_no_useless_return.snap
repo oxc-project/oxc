@@ -31,6 +31,15 @@ source: crates/oxc_linter/src/tester.rs
   help: Remove this redundant `return` statement.
 
   ⚠ eslint(no-useless-return): Unnecessary return statement.
+   ╭─[no_useless_return.tsx:4:17]
+ 3 │             if (foo) {
+ 4 │                 return;
+   ·                 ───────
+ 5 │             }
+   ╰────
+  help: Remove this redundant `return` statement.
+
+  ⚠ eslint(no-useless-return): Unnecessary return statement.
    ╭─[no_useless_return.tsx:6:13]
  5 │             }
  6 │             return;
@@ -236,9 +245,9 @@ source: crates/oxc_linter/src/tester.rs
   help: Remove this redundant `return` statement.
 
   ⚠ eslint(no-useless-return): Unnecessary return statement.
-   ╭─[no_useless_return.tsx:1:26]
+   ╭─[no_useless_return.tsx:1:18]
  1 │ function foo() { return; return; }
-   ·                          ───────
+   ·                  ───────
    ╰────
   help: Remove this redundant `return` statement.
 

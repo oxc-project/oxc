@@ -7,14 +7,80 @@ use crate::{
 };
 
 #[test]
+fn unused_rest_parameter() {
+    test_smallest(
+        "export function f(a, ...rest) { return a }",
+        "export function f(a) { return a }",
+    );
+    test_smallest("use((...rest) => 42)", "use(() => 42)");
+    test_smallest("use({ f(...rest) { side() } })", "use({ f() { side() } })");
+    test_smallest("use((a, ...rest) => { rest; return a })", "use(a => a)");
+    test_same_smallest("use((...rest) => () => rest)");
+    test_same_smallest("use((...rest) => eval('rest'))");
+    test_same_smallest("use((...[a = side()]) => 42)");
+    test_same_options("use((...rest) => 42)", &crate::default_options());
+}
+
+#[test]
+fn unused_rest_parameter_sloppy_arguments() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+    test_options_source_type(
+        "function f(a, ...rest) { return a }",
+        "function f(a) { return a }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(...rest) { return function(a = arguments) { return arguments } }",
+        "function f() { return function(a = arguments) { return arguments } }",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function f(...rest) { return () => function() { return arguments } }",
+        "function f() { return () => function() { return arguments } }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(...rest) { return () => () => arguments }",
+        script,
+        &options,
+    );
+    test_same_options_source_type("function f(...rest) { inspect(f) }", script, &options);
+    test_same_options_source_type("function f(...rest) { return obj.value }", script, &options);
+    test_same_options_source_type(
+        "function f(...rest) { return (a = arguments) => a }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(a, ...rest) { var arguments; return arguments }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(a, ...rest) { return () => arguments }",
+        script,
+        &options,
+    );
+    test_same_options_source_type(
+        "function f(...rest) { return arguments.callee }",
+        script,
+        &options,
+    );
+}
+
+#[test]
 fn catch_var_preserves_enclosing_binding() {
     test_smallest(
         "function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);",
         "use(function() { try { throw 0 } catch (y) { var y = 1 } return y });",
     );
     test_smallest(
-        "function f() { while (false) { try {} catch (y) { var y = 1 } } return y } use(f);",
-        "use(function() { var y; return y });",
+        "function f() { while (false) { try {} catch (y) { var y = 1 } } return [y] } use(f);",
+        "use(function() { var y; return [y] });",
     );
 }
 
@@ -423,6 +489,10 @@ fn remove_unused_class_declaration() {
     test_options("class C { [foo] = 1 }", "foo", &options);
     test_same_options("class C { static [foo] = bar }", &options);
     test_options("class C { static [foo] = 1 }", "foo", &options);
+    test_same_options("class C { [obj.#x]; #x }", &options);
+    test_same_options("class C { #m() {} [obj.#m()]() {} }", &options);
+    test_same_options("class C { #x; [register(() => #x in obj)] }", &options);
+    test_options("class C { #x; [foo()]() { return this.#x } }", "foo()", &options);
 
     // accessor
     test_options("class C { accessor foo = 1 }", "", &options);
@@ -544,24 +614,21 @@ fn remove_self_recursive_for_init_declarator() {
 #[test]
 fn keep_recursive_declarator_and_class_cycles() {
     // const arrow cycle.
-    test_smallest(
-        "const a = () => b(); const b = () => a();",
-        "const a = () => b(), b = () => a();",
-    );
+    test_same_smallest("const a = () => b(), b = () => a();");
     // Class cycle with side-effect-free evaluation.
     test_same_smallest(
         "class A {\n\tm() {\n\t\tnew B();\n\t}\n}\nclass B {\n\tm() {\n\t\tnew A();\n\t}\n}",
     );
-    // Mixed function / const arrow / class cycle: the non-function members
-    // keep the function member live, so nothing is removed.
+    // Inlining the function leaves the const arrow / class cycle live.
     test_smallest(
         "function a() { b() } const b = () => { new C() }; class C { m() { a() } }",
-        "function a() {\n\tb();\n}\nconst b = () => {\n\tnew C();\n};\nclass C {\n\tm() {\n\t\ta();\n\t}\n}",
+        "const b = () => { new C() }; class C { m() { b() } }",
     );
 }
 
 #[test]
 fn remove_recursive_multi_declarator_cycle_after_inlining() {
+    test_smallest("const a = () => b(); const b = () => a();", "");
     // Inlining b turns a into a self-recursive declarator.
     test_smallest(
         "const a = () => b(), keep = 1; function b() { a() } console.log(keep);",
@@ -585,7 +652,7 @@ fn keep_declarator_cycle_in_bare_statement_slot() {
 #[test]
 #[ignore = "TODO: extend recursive reachability to mutual variable declarators"]
 fn remove_recursive_unused_mutual_declarator_cycles() {
-    test_smallest("const a = () => b(); const b = () => a();", "");
+    test_smallest("const a = () => b(), b = () => a();", "");
 }
 
 // Future extension: class evaluation needs a stable removability proof before
@@ -727,6 +794,16 @@ fn recursive_function_with_var_redeclaration() {
     // function declaration can be removed while the initializer residue stays.
     test_smallest("function f() { f() } var f = [g()];", "g();");
     test_same_smallest("function f() { f() } var f = [f];");
+}
+
+#[test]
+fn remove_function_when_later_statement_drops_last_reference() {
+    test_options_with_iterations(
+        "function f() {} export function run() { if (false) f() }",
+        "export function run() {}",
+        1,
+        &CompressOptions::smallest(),
+    );
 }
 
 #[test]

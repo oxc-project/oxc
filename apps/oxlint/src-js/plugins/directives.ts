@@ -6,15 +6,16 @@
  * - Oxlint: `oxlint-disable`, `oxlint-disable-line`, `oxlint-disable-next-line`, `oxlint-enable`
  *
  * The pattern matching mirrors the Rust implementation in
- * `crates/oxc_linter/src/disable_directives.rs` (`match_directive`).
+ * `crates/oxc_linter/src/disable_directives.rs` (`match_directive` and `collect_rule_names`).
  * This ensures consistent behavior between the Rust linter and JS plugins.
  *
  * @see <https://oxc.rs/docs/guide/usage/linter/ignore-comments.html#inline-ignore-comments>
  */
 
-import { Comment } from "./comments";
-import { getAllComments } from "./comments_methods";
-import { Location } from "./location";
+import { getAllComments } from "./comments_methods.ts";
+
+import type { Comment } from "./comments.ts";
+import type { Location } from "./location.ts";
 
 interface Problem {
   ruleId: string | null;
@@ -31,12 +32,22 @@ interface Directive {
   justification: string;
 }
 
-// Captures the whole directive label (e.g. `oxlint-disable-line`) and its type (`disable-line`)
-const LABEL_PATTERN = /^\s*((?:eslint|oxlint)-(disable(?:(?:-next)?-line)?|enable))(?:\s|$)/u;
-const JUSTIFICATION_SEP_PATTERN = /\s-{2,}\s/u;
+// Rust's `char::is_whitespace` includes U+0085 and excludes U+FEFF, unlike JS `\s` and `trim`.
+// Keep the space after the label for rule-less single-hyphen justifications.
+const LABEL_PATTERN =
+  /^\p{White_Space}*(?:eslint|oxlint)-(disable(?:(?:-next)?-line)?|enable)(?=\p{White_Space}|$)/u;
+const JUSTIFICATION_SEP_PATTERN = /-{2,}|\p{White_Space}-\p{White_Space}/u;
+const WHITE_SPACE = /\p{White_Space}/u;
+
+function trimWhitespace(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && WHITE_SPACE.test(text[start])) start++;
+  while (end > start && WHITE_SPACE.test(text[end - 1])) end--;
+  return text.slice(start, end);
+}
 
 export function getDisableDirectives(): { problems: Problem[]; directives: Directive[] } {
-  const problems: Problem[] = [];
   const directives: Directive[] = [];
 
   const comments = getAllComments();
@@ -47,33 +58,18 @@ export function getDisableDirectives(): { problems: Problem[]; directives: Direc
   for (; i < comments.length; i++) {
     const comment = comments[i];
 
-    const sepMatch = JUSTIFICATION_SEP_PATTERN.exec(comment.value);
-    const directivePart = (
-      sepMatch === null ? comment.value : comment.value.slice(0, sepMatch.index)
-    ).trim();
-
-    const match = LABEL_PATTERN.exec(directivePart);
+    const match = LABEL_PATTERN.exec(comment.value);
     if (match === null) continue;
 
-    const label = match[1];
-    const type = match[2] as DirectiveType;
+    const type = match[1] as DirectiveType;
+    const rest = comment.value.slice(match[0].length);
+    const sep = JUSTIFICATION_SEP_PATTERN.exec(rest);
+    const value = trimWhitespace(sep === null ? rest : rest.slice(0, sep.index));
+    const justification = sep === null ? "" : trimWhitespace(rest.slice(sep.index + sep[0].length));
 
-    // Validate directive does not span multiple lines
-    if (type === "disable-line" && comment.loc.start.line !== comment.loc.end.line) {
-      problems.push({
-        ruleId: null,
-        message: `${label} comment should not span multiple lines.`,
-        loc: comment.loc,
-      });
-      continue;
-    }
-
-    const value = directivePart.slice(match[0].length).trim();
-    const justification =
-      sepMatch === null ? "" : comment.value.slice(sepMatch.index + sepMatch[0].length).trim();
-
+    // Oxlint applies `disable-line` even when a block comment spans multiple lines.
     directives.push({ type, node: comment, value, justification });
   }
 
-  return { problems, directives };
+  return { problems: [], directives };
 }

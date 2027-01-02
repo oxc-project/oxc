@@ -37,7 +37,10 @@ impl<'a> TailwindAttributes<'a> {
                 HtmlishVariant::Angular => {
                     listed.strip_prefix('[').and_then(|l| l.strip_suffix(']'))
                 }
-                HtmlishVariant::Html | HtmlishVariant::Xhtml | HtmlishVariant::Astro => None,
+                HtmlishVariant::Html
+                | HtmlishVariant::Xhtml
+                | HtmlishVariant::Astro
+                | HtmlishVariant::Svelte => None,
             };
             if variant == HtmlishVariant::Vue && name.is_none() && listed.starts_with("v-") {
                 directives.push(allocator.alloc_str(listed));
@@ -60,7 +63,7 @@ impl<'a> TailwindAttributes<'a> {
 
     /// A binding to `target` holds classes: every string in it, an Angular one's pipes' arguments included.
     /// Angular's property binding (`[class]`, `[ngClass]`, `bind-class`; apps/oxfmt/DIVERGENCES.md#js-in-angular-tailwind-bind-class),
-    /// Astro's expression (`class={…}`, `class:list={…}`).
+    /// Astro's expression (`class={…}`, `class:list={…}`), Svelte's (`class={…}`).
     pub fn binds(&self, target: &str) -> bool {
         self.holds(target) || self.bound == Some(target)
     }

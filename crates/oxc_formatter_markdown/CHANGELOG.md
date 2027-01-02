@@ -4,6 +4,50 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.85.0] - 2026-12-28
+
+### 🚀 Features
+
+- b3e0130 formatter_graphql: Format comments-only files (#32487) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- fe22095 oxfmt: Report an error when Tailwind CSS class sorting fails (#32500) (Yuji Sugiura)
+- 5aba795 formatter_markdown: Bump oxc-markdown-parser to 0.0.9, and read a line such as `<->` as text (#32493) (Yuji Sugiura)
+- a35fc1d formatter_markdown: Keep a code span whose content has the fence's length (#32491) (Yuji Sugiura)
+- bb7065c formatter_markdown: Keep a code or math fence that its info string or content would break (#32170) (Yuji Sugiura)
+- 1c2b22b formatter_markdown: Print reference labels as written (#32083) (Yuji Sugiura)
+- a484fa4 formatter_markdown: Update oxc-markdown-parser to 0.0.7, and count a list's column in characters (#32079) (Yuji Sugiura)
+- 5c7421d formatter_markdown: Keep blocks after an item's first list in the item (#32078) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 4fd04cc formatter_markdown: Format a long paragraph in linear time (#32492) (Yuji Sugiura)
+
+## [0.84.0] - 2026-12-21
+
+No significant changes.
+
+## [0.83.0] - 2026-12-14
+
+### 🚀 Features
+
+- c80ac13 formatter: Write a host's markup in embedded JS, and print what the host masks as it wrote it (#30913) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- e635b3b formatter_markdown: Restart line width after a hard break (#31158) (Yuji Sugiura)
+- 8fd6fc2 formatter_core,formatter_htmlish,formatter_markdown,oxfmt: Take no indention on an empty line after a literal line, and resume a markdown `<script>` body's text at its column (#30941) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- dc52081 formatter_markdown: Skip per-paragraph scans and pairing checks that cannot apply (#31049) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29ef71b formatter: Put oxc's rules before Prettier and slim down FORMATTER_POLICY (#31313) (Yuji Sugiura)
+- 0423d00 formatter: Trim restated code and stale facts from AGENTS.md files (#31161) (Yuji Sugiura)
+
 ## [0.82.0] - 2026-12-07
 
 ### 🚀 Features

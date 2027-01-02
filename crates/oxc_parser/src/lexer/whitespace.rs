@@ -3,14 +3,11 @@ use crate::config::LexerConfig as Config;
 use super::{
     Kind, Lexer, PendingToken, SourcePosition, Token, byte_handlers,
     identifier::is_identifier_start_ascii_byte,
-    search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
+    search::{SafeByteMatchTable, byte_search, matches_any, safe_byte_match_table, skip_while},
 };
 
 static NOT_REGULAR_WHITESPACE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !matches!(b, b' ' | b'\t'));
-
-static NOT_REGULAR_WHITESPACE_OR_LINE_BREAK_TABLE: SafeByteMatchTable =
-    safe_byte_match_table!(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n'));
 
 impl<'a, C: Config> Lexer<'a, C> {
     pub(super) fn whitespace_handler(&mut self) -> Kind {
@@ -35,14 +32,20 @@ impl<'a, C: Config> Lexer<'a, C> {
         self.pending.set_is_on_new_line();
         self.trivia_builder.handle_newline(&mut self.pending);
 
-        // Indentation is common after a line break.
-        // Consume it, along with any further line breaks.
-        // Irregular line breaks and whitespace are not consumed.
-        // They're uncommon, so leave them for the next call to `handle_byte` to take care of.
-        byte_search! {
-            lexer: self,
-            table: NOT_REGULAR_WHITESPACE_OR_LINE_BREAK_TABLE,
-        }
+        self.skip_line_whitespace(self.source.position())
+    }
+
+    /// Skip indentation, and any further line breaks, returning the next byte.
+    /// At EOF, that is 0.
+    ///
+    /// Irregular line breaks and whitespace are not consumed.
+    #[inline]
+    fn skip_line_whitespace(&mut self, start: SourcePosition<'a>) -> u8 {
+        // SAFETY: A `SourcePosition` is in bounds of source text, or at its end, and on a UTF-8
+        // character boundary. The predicate does not match 0, or any non-ASCII byte.
+        let (end, byte) = unsafe { skip_while(start, |b| matches_any(b, *b" \t\r\n")) };
+        self.source.set_position(end);
+        byte
     }
 
     /// Read the next token, where the first trivia seen since the previous token is the line break
@@ -61,14 +64,9 @@ impl<'a, C: Config> Lexer<'a, C> {
         // SAFETY: Caller guarantees `pos` is the position of an ASCII byte
         let after_line_break = unsafe { pos.add(1) };
 
-        // Consume indentation, along with any further line breaks.
         // At EOF, `byte` is 0, which does not start an identifier or a single-byte token,
-        // so EOF takes the general path below.
-        let byte = byte_search! {
-            lexer: self,
-            table: NOT_REGULAR_WHITESPACE_OR_LINE_BREAK_TABLE,
-            start: after_line_break,
-        };
+        // so EOF takes the general path below
+        let byte = self.skip_line_whitespace(after_line_break);
         let pos = self.source.position();
 
         if is_identifier_start_ascii_byte(byte) {

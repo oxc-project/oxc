@@ -12,6 +12,7 @@ use crate::{config::LexerConfig as Config, diagnostics};
 use super::{
     FinishTokenMode, Kind, Lexer, PendingToken, SourcePosition, Token, keyword,
     search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
+    source::PADDING,
 };
 
 const MIN_ESCAPED_STR_LEN: usize = 16;
@@ -30,6 +31,60 @@ static ASCII_ID_START_TABLE: [bool; 256] = {
 
 static NOT_ASCII_ID_CONTINUE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'$'));
+
+/// Number of letters which [`ascii_identifier_end`] tests at a time.
+const LETTERS_BATCH_SIZE: usize = 16;
+
+// `ascii_identifier_end` reads the byte after a batch too, from any position up to the end
+// of source text, without checking how many bytes of source text remain
+const _: () = assert!(LETTERS_BATCH_SIZE < PADDING);
+
+/// Return the position of the end of the ASCII identifier continuation at `pos`,
+/// and the byte that ends it.
+///
+/// Does not check for the end of the source. At EOF, the byte is 0 (the first byte of padding
+/// after the source text), which ends an identifier, as a NUL character does.
+///
+/// # SAFETY
+/// `pos` must be in bounds of the source text, or at its end, and on a UTF-8 character boundary.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+unsafe fn ascii_identifier_end(mut pos: SourcePosition<'_>) -> (SourcePosition<'_>, u8) {
+    // All bytes which are skipped below are ASCII and not 0. The first byte of padding is 0,
+    // so `pos` never advances past the end of source text, or off a UTF-8 character boundary.
+    if cfg!(any(target_feature = "sse2", target_feature = "neon", target_feature = "simd128")) {
+        loop {
+            // SAFETY: `pos` is in bounds of source text, or at its end, and source text is followed
+            // by more than `LETTERS_BATCH_SIZE` bytes of padding.
+            // `bytes` is not used after this turn of the loop.
+            let bytes = unsafe { pos.slice(LETTERS_BATCH_SIZE + 1) };
+            let mut mask = 0u16;
+            for (i, &byte) in bytes[..LETTERS_BATCH_SIZE].iter().enumerate() {
+                mask |= u16::from((byte | 0x20).is_ascii_lowercase()) << i;
+            }
+            let i = mask.trailing_ones() as usize;
+            let byte = bytes[i];
+            // SAFETY: The `i` bytes before this one are ASCII letters
+            pos = unsafe { pos.add(i) };
+            if NOT_ASCII_ID_CONTINUE_TABLE.matches_or_is_nul(byte) {
+                return (pos, byte);
+            }
+            // A digit, `_` or `$`, or a letter after a whole batch of letters.
+            // SAFETY: `byte` is part of the identifier, so it is ASCII and not 0
+            pos = unsafe { pos.add(1) };
+        }
+    }
+
+    loop {
+        // SAFETY: `pos` is in bounds of source text, or at its end
+        let byte = unsafe { pos.read() };
+        if NOT_ASCII_ID_CONTINUE_TABLE.matches_or_is_nul(byte) {
+            return (pos, byte);
+        }
+        // SAFETY: `byte` is part of the identifier, so it is ASCII and not 0
+        pos = unsafe { pos.add(1) };
+    }
+}
 
 #[inline]
 pub(super) fn is_identifier_start_ascii_byte(byte: u8) -> bool {
@@ -111,13 +166,11 @@ impl<'a, C: Config> Lexer<'a, C> {
         // SAFETY: Caller guarantees not at EOF, and next byte is ASCII.
         let after_first = unsafe { start_pos.add(1) };
 
-        // Consume bytes which are part of identifier.
         // At EOF, `next_byte` is 0, which ends an identifier, as a NUL character does.
-        let next_byte = byte_search! {
-            lexer: self,
-            table: NOT_ASCII_ID_CONTINUE_TABLE,
-            start: after_first,
-        };
+        // SAFETY: `after_first` is in bounds of source text, or at its end. The byte before it
+        // is ASCII, so it is on a UTF-8 character boundary.
+        let (end, next_byte) = unsafe { ascii_identifier_end(after_first) };
+        self.source.set_position(end);
 
         // Unicode characters and escapes are uncommon. Handle both in one cold call.
         if !next_byte.is_ascii() || next_byte == b'\\' {

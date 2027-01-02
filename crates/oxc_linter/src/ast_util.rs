@@ -22,6 +22,13 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, is_regexp_callee},
 };
 
+/// Whether `outer` contains comments that are not inside `inner`, which a fix
+/// replacing `outer` with the text of `inner` would delete.
+pub fn has_comments_outside(outer: Span, inner: Span, ctx: &LintContext) -> bool {
+    (outer.start < inner.start && ctx.has_comments_between(Span::new(outer.start, inner.start)))
+        || (inner.end < outer.end && ctx.has_comments_between(Span::new(inner.end, outer.end)))
+}
+
 /// Get a variable declarator's declaration kind, or `None` if its parent is not a variable declaration.
 pub fn variable_declaration_kind(
     declarator: &VariableDeclarator<'_>,
@@ -357,7 +364,7 @@ pub fn resolve_regex_flags<'a>(
 fn resolve_regex_flags_impl<'a>(
     expr: &'a Expression<'a>,
     ctx: &LintContext<'a>,
-    resolved_symbols: &mut SmallVec<[SymbolId; 4]>,
+    resolved_symbols: &mut SmallVec<SymbolId, 4>,
 ) -> Option<(RegExpFlags, Span)> {
     match expr.without_parentheses() {
         Expression::RegExpLiteral(regexp_literal) => {

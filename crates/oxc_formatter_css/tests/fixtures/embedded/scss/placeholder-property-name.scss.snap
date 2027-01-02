@@ -7,6 +7,8 @@ source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 x-`oxfmt_css_4`-`oxfmt_css_5`:    1rem;
 --`oxfmt_css_6`-`oxfmt_css_7`:    1rem;
 MARGIN-`oxfmt_css_8`:    1rem;
+--`oxfmt_css_90`-*: initial;
+`oxfmt_css_91`*: initial;
 
 ==================== Output ====================
 ------------------
@@ -17,6 +19,8 @@ MARGIN-`oxfmt_css_8`:    1rem;
 x-`oxfmt_css_4`-`oxfmt_css_5`: 1rem;
 --`oxfmt_css_6`-`oxfmt_css_7`: 1rem;
 MARGIN-`oxfmt_css_8`: 1rem;
+--`oxfmt_css_90`-*: initial;
+`oxfmt_css_91`*: initial;
 
 -------------------
 { printWidth: 100 }
@@ -26,5 +30,7 @@ MARGIN-`oxfmt_css_8`: 1rem;
 x-`oxfmt_css_4`-`oxfmt_css_5`: 1rem;
 --`oxfmt_css_6`-`oxfmt_css_7`: 1rem;
 MARGIN-`oxfmt_css_8`: 1rem;
+--`oxfmt_css_90`-*: initial;
+`oxfmt_css_91`*: initial;
 
 ===================== End =====================

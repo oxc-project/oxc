@@ -11,8 +11,8 @@ use oxc_formatter_yaml::YamlFormatOptions;
 
 #[cfg(feature = "napi")]
 use super::options::{
-    inject_filepath, inject_opt_in_plugin_payloads, inject_oxfmt_plugin_payload, inject_parser,
-    inject_tailwind_plugin_payload, to_prettier,
+    inject_filepath, inject_opt_in_plugin_payloads, inject_parser, inject_tailwind_plugin_payload,
+    to_prettier,
 };
 #[cfg(feature = "napi")]
 use super::support::PrettierLanguage;
@@ -321,19 +321,13 @@ impl SourceFormatter {
         language: PrettierLanguage,
         config: &FormatConfig,
     ) -> Result<String, OxcDiagnostic> {
-        use PrettierLanguage::{Glimmer, Svelte};
-
         let mut prettier_options = to_prettier(config);
         inject_parser(&mut prettier_options, language.parser());
         inject_filepath(&mut prettier_options, path);
 
         // CSS/SCSS/Less also benefit, but they are formatted by `oxc_formatter_css`
-        if matches!(language, Glimmer | Svelte) {
+        if matches!(language, PrettierLanguage::Glimmer) {
             inject_tailwind_plugin_payload(&mut prettier_options, config);
-        }
-        // Languages that embed JS/TS code.
-        if matches!(language, Svelte) {
-            inject_oxfmt_plugin_payload(&mut prettier_options, config, path);
         }
         inject_opt_in_plugin_payloads(&mut prettier_options, language, config);
 

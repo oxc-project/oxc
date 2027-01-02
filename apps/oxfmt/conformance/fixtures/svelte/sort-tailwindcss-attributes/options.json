@@ -1,0 +1,4 @@
+[
+  { "svelte": {}, "sortTailwindcss": { "attributes": ["myClass"], "functions": ["cn"] } },
+  { "svelte": {}, "sortTailwindcss": { "attributes": ["myClass"], "functions": ["cn"], "preserveWhitespace": true } }
+]

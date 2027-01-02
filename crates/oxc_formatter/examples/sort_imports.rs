@@ -18,7 +18,10 @@ fn main() -> Result<(), String> {
     let partition_by_newline = args.contains("--partition_by_newline");
     let partition_by_comment = args.contains("--partition_by_comment");
     let sort_side_effects = args.contains("--sort_side_effects");
-    let order = args.opt_value_from_str("--order").unwrap_or(None).unwrap_or(SortOrder::Asc);
+    let order = match args.opt_value_from_str::<_, String>("--order").ok().flatten().as_deref() {
+        Some("desc") => SortOrder::Desc,
+        _ => SortOrder::Asc,
+    };
     let ignore_case = !args.contains("--no_ignore_case");
     let newlines_between = !args.contains("--no_newlines_between");
 

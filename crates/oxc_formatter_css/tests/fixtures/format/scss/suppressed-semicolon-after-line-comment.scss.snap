@@ -1,0 +1,123 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+a {
+  // prettier-ignore
+  grid-template-columns:
+    1fr          // a
+    max-content  // b
+  ;
+
+  .item {
+    color: blue;
+  }
+}
+
+.trailing-after-semicolon {
+  // oxfmt-ignore
+  b:   1fr // x
+  ; // y
+}
+
+.mixed-comments {
+  // prettier-ignore
+  b:   1fr /* w */ // x
+    // y
+
+    /* z */ ;
+  c:   d;
+}
+
+.no-semicolon {
+  // prettier-ignore
+  b:   1fr // x
+}
+
+// prettier-ignore
+$a:   1 // x
+;
+// tail
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+a {
+  // prettier-ignore
+  grid-template-columns:
+    1fr          // a
+    max-content  // b
+  ;
+
+  .item {
+    color: blue;
+  }
+}
+
+.trailing-after-semicolon {
+  // oxfmt-ignore
+  b:   1fr // x
+  ; // y
+}
+
+.mixed-comments {
+  // prettier-ignore
+  b:   1fr /* w */ // x
+    // y
+
+    /* z */ ;
+  c: d;
+}
+
+.no-semicolon {
+  // prettier-ignore
+  b:   1fr // x
+}
+
+// prettier-ignore
+$a:   1 // x
+;
+// tail
+
+-------------------
+{ printWidth: 100 }
+-------------------
+a {
+  // prettier-ignore
+  grid-template-columns:
+    1fr          // a
+    max-content  // b
+  ;
+
+  .item {
+    color: blue;
+  }
+}
+
+.trailing-after-semicolon {
+  // oxfmt-ignore
+  b:   1fr // x
+  ; // y
+}
+
+.mixed-comments {
+  // prettier-ignore
+  b:   1fr /* w */ // x
+    // y
+
+    /* z */ ;
+  c: d;
+}
+
+.no-semicolon {
+  // prettier-ignore
+  b:   1fr // x
+}
+
+// prettier-ignore
+$a:   1 // x
+;
+// tail
+
+===================== End =====================

@@ -37,8 +37,12 @@ pub struct Jsx<'a> {
     refresh_plugin: bool,
 }
 
-// Constructors
 impl<'a> Jsx<'a> {
+    #[inline]
+    pub fn has_pending_signature(&self) -> bool {
+        self.refresh.has_pending_signature()
+    }
+
     pub fn new(
         mut options: JsxOptions,
         object_rest_spread_options: Option<ObjectRestSpreadOptions>,

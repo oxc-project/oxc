@@ -287,6 +287,28 @@ color   :   red;
 A declaration swallowed by a `;`-less css-in-js placeholder is parsed structurally and FORMATTED (spacing/hex/number normalization);
 Prettier keeps it verbatim because postcss swallows the run as an opaque prelude string it can't format.
 
+## placeholder-semicolon-after-line-comment
+
+- Why: semantics (Prettier's `;` lands inside the `//` comment, so the next declaration joins this one)
+- Pin: `tests/fixtures/embedded/scss/placeholder-semicolon-after-line-comment.scss`
+
+```scss
+/* input (css-in-js: ${m} is a template placeholder) */
+${m} // c
+;
+x: 1;
+
+/* ours */
+${m}; // c
+x: 1;
+
+/* prettier */
+${m}// c;
+x: 1;
+```
+
+A `//` before the `;` rides past it, as after any other declaration.
+
 ## placeholder-property-name
 
 - Why: uniform-rule (same construct, same output: `${a}-${b}: 1rem`)
@@ -325,6 +347,25 @@ color: ${m}!important;
 
 A `!important` after a placeholder is spaced as after any other value, valid whatever the placeholder expands to;
 Prettier keeps it glued because it reads the placeholder text and the flag as one word.
+
+## placeholder-glued-number
+
+- Why: semantics
+- Pin: `tests/fixtures/embedded/scss/placeholder-glued-number.scss`
+
+```scss
+/* input (css-in-js: ${d} is a template placeholder) */
+margin: 0.${d}px 1.0${d}px;
+
+/* ours */
+margin: 0.${d}px 1.0${d}px;
+
+/* prettier */
+margin: 0 ${d}px 1 ${d}px;
+```
+
+A number glued to a placeholder on either side is a part of a number only the host knows, so it prints as written (`${d}.50px` too, as in Prettier).
+Prettier normalizes the digits before a placeholder and splits the two, which changes the value.
 
 ## selector-interpolation-spaces
 
@@ -2223,6 +2264,76 @@ the `:` glued to what precedes it, one space around each comment.
 Prettier prints a rule's `raws.between` as written but for its ends, so the space before the first comment goes, the rest stays, and a line break in it lands at column 0.
 A line break inside the between, a `//` or a Less merge marker keeps it as written, as Prettier prints it (a comment starting a line after the `:` or alone on its line keeps it);
 a line break only at its ends goes (`display\n  /* c */ : flex` -> `display /* c */: flex`).
+
+## less-variable-colon-line-comments
+
+- Why: uniform-rule (same construct, same output: a SCSS `$a`, or `@a: // c` without the first comment)
+- Pin: `tests/fixtures/format/less/variable-colon-comments.less`
+
+```less
+/* input */
+@a // x
+   : // c
+1px;
+
+/* ours */
+@a // x
+: // c
+  1px;
+
+/* prettier */
+@a // x
+   : // c
+1px;
+```
+
+With a `//` before the `:`, postcss-less reads the variable as a plain at-rule and Prettier prints the text up to the value as written.
+Ours lays it out as every other variable: the `:` starts its line, the value after a `//` continues one level in.
+
+## key-colon-own-line-comments
+
+- Why: uniform-rule (comment line breaks kept)
+- Pin: `tests/fixtures/format/scss/key-colon-own-line-comments.scss`, `tests/fixtures/format/less/variable-colon-comments.less`
+
+```scss
+/* input */
+$map: (
+  a:
+  // c
+  1px
+);
+@mixin m($a:
+  // c
+  1px) {}
+
+/* ours */
+$map: (
+  a:
+    // c
+    1px,
+);
+@mixin m(
+  $a:
+    // c
+    1px
+) {
+}
+
+/* prettier */
+$map: (
+  a: // c
+  1px,
+);
+@mixin m(
+  $a: // c
+  1px
+) {
+}
+```
+
+A comment alone on its line behind a `:` keeps its line after every name and key, as after a SCSS variable or a declaration, where Prettier keeps it too;
+Prettier moves it up to the `:` of a map key, a parameter, a keyword argument, a module's config and a Less variable.
+After a comment ending its line the value continues one level in, but for a `(` block after a map key or a keyword argument; Prettier leaves it at the key's indent.
 
 ## grid-value-broken-in-function
 

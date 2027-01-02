@@ -449,6 +449,169 @@ fn commonjs_wrapper_names() {
 }
 
 #[test]
+fn prefer_short_module_names_without_reusing_them() {
+    let options = MangleOptions::default();
+    test(
+        "const [first, second] = [1, 2]; export { first as t, second as e };",
+        "const [t, e] = [1, 2]; export { t, e };",
+        &options,
+    );
+    for alias in ["é", "do", "in", "if", r#""""#, r#""!""#, r#""t\0""#, "$", "ee"] {
+        test(
+            &format!(r"const a = 1, b = 2; export {{ a as {alias}, a as \u0074 }};"),
+            &format!("const t = 1, e = 2; export {{ t as {alias}, t }};"),
+            &options,
+        );
+    }
+    test(
+        "import { x as a } from 'lib'; const b = 2; export { a as t };",
+        "import { x as t } from 'lib'; const e = 2; export { t };",
+        &options,
+    );
+    test(
+        r#"const a = 1, b = 2; export { a as x, a as t, a as "e" };"#,
+        r#"const e = 1, t = 2; export { e as x, e as t, e as "e" };"#,
+        &options,
+    );
+    test(
+        "import { t as first, n as second, e as third } from 'mod'; use(first, second, third)",
+        "import { t, n, e } from 'mod'; use(t, n, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'one'; import { t as second } from 'two'; use(first, second)",
+        "import { t } from 'one'; import { t as e } from 'two'; use(t, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; let second = first; use(t, second)",
+        "import { t as e } from 'mod'; let n = e; use(t, n)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; function second(param) { return param } use(first, second)",
+        "import { t } from 'mod'; function e(t) { return t } use(t, e)",
+        &options,
+    );
+    test(
+        "function first(param) { return first(param) } import { e as second } from 'mod'; use(first, second)",
+        "function t(e) { return t(e) } import { e } from 'mod'; use(t, e)",
+        &options,
+    );
+    test(
+        "import { t as first } from 'mod'; function second(param) { return first + param } use(second)",
+        "import { t } from 'mod'; function e(e) { return t + e } use(e)",
+        &options,
+    );
+    test(
+        "import { te as first } from 'mod'; let second = first; use(first, second)",
+        "import { te } from 'mod'; let ee = te; use(te, ee)",
+        &MangleOptions {
+            reserved: (0..54).map(|index| oxc_mangler::base54(index).as_str().into()).collect(),
+            ..MangleOptions::default()
+        },
+    );
+    test(
+        "import { te as cold } from 'mod'; let warm, cool, hot; use(warm, warm, cool, hot, hot, hot)",
+        "import { te } from 'mod'; let e, ee, t; use(e, e, ee, t, t, t)",
+        &MangleOptions {
+            reserved: (2..54).map(|index| oxc_mangler::base54(index).as_str().into()).collect(),
+            ..MangleOptions::default()
+        },
+    );
+    test(
+        "import { t as first, e as second } from 'mod'; use(first, second)",
+        "import { t as slot_0, e as slot_1 } from 'mod'; use(slot_0, slot_1)",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+}
+
+#[test]
+fn preserve_hot_shared_slots_when_matching_imports() {
+    let options = MangleOptions::default();
+    for (count, import, first, second) in [(21, "t", "t", "e"), (22, "t as e", "e", "t")] {
+        let uses = vec!["param"; count].join(",");
+        let source = format!(
+            "import {{ t as first }} from 'mod'; function second(param) {{ use({uses}) }} use(first, second)"
+        );
+        let uses = vec![first; count].join(",");
+        test(
+            &source,
+            &format!(
+                "import {{ {import} }} from 'mod'; function {second}({first}) {{ use({uses}) }} use({first}, {second})"
+            ),
+            &options,
+        );
+    }
+}
+
+#[test]
+fn count_bindings_when_ranking_shared_slots() {
+    let globals = "a,b,c,d,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,$,_";
+    test(
+        &format!("use({globals}, (x1, x2) => x1 + x2 + x2 + x2, value => value, spare => 0)"),
+        &format!("use({globals}, (e, ee) => e + ee + ee + ee, e => e, e => 0)"),
+        &MangleOptions::default(),
+    );
+}
+
+#[test]
+fn wide_scope_leaves_the_first_slot_free_for_sibling_parameters() {
+    let locals = (0..54).map(|index| format!("local{index}")).collect::<Vec<_>>().join(",");
+    let source = format!(
+        "function outer(captured) {{ var {locals}; return [left => left + captured, right => right]; }}"
+    );
+    let options = MangleOptions::default();
+    let mangled = mangle_script(&source, &options);
+    assert!(mangled.contains("[(e) => e + i, (e) => e]"), "{mangled}");
+    assert_eq!(mangle_script(&mangled, &options), mangled);
+}
+
+#[test]
+fn reused_slot_becomes_live_in_a_nested_scope() {
+    // A sibling can reuse the local's slot. Its captured parameter then needs
+    // that slot in the arrow, but the next sibling is free to reuse it again.
+    test(
+        "function a(local) { return local }
+         function b(captured) { return inner => captured + inner }
+         function c(other) { return other }",
+        "function a(slot_0) { return slot_0 }
+         function b(slot_0) { return slot_1 => slot_0 + slot_1 }
+         function c(slot_0) { return slot_0 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+    test(
+        "function outer(captured) { return () => () => inner => () => captured + inner }",
+        "function outer(slot_0) { return () => () => slot_1 => () => slot_0 + slot_1 }",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+    test(
+        "let first, second, third, last;
+         export const callbacks = [
+             outer => inner => outer + inner + first,
+             left => left + second,
+             right => right + first
+         ];",
+        "let slot_0, slot_1, slot_2, slot_3;
+         export const callbacks = [
+             slot_1 => slot_2 => slot_1 + slot_2 + slot_0,
+             slot_0 => slot_0 + slot_1,
+             slot_1 => slot_1 + slot_0
+         ];",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+    test(
+        "try { fail(); } catch (err) { var hoisted = 1; }
+         { var hoisted; let local; use(local); }
+         var other, last; export {};",
+        "try { fail(); } catch (slot_1) { var slot_0 = 1; }
+         { var slot_0; let slot_1; use(slot_1); }
+         var slot_1, slot_2; export {};",
+        &MangleOptions { debug: true, ..MangleOptions::default() },
+    );
+}
+
+#[test]
 fn non_mangleable_symbols_do_not_consume_slots() {
     let options = MangleOptions { debug: true, ..MangleOptions::default() };
 

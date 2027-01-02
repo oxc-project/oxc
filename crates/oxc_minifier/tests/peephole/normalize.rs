@@ -62,15 +62,14 @@ fn drop_console() {
     // return-position `console.*` call was dropped (otherwise the call would
     // keep the IIFE alive).
     test_options("(() => { try { return console.log() } catch {} })()", "", &options);
-    // Keep the bind call and its arguments, while replacing the console method with a no-op.
     test_options(
         "const log = console.log.bind(console); log('hello');",
-        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).call(console, 'hello');",
         &options,
     );
     test_options(
         "const error = console['error'].bind(console); error('hello');",
-        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).call(console, 'hello');",
         &options,
     );
     // A shadowed `console` is not the global console.
@@ -131,6 +130,10 @@ fn keep_debugger() {
 #[test]
 fn fold_number_nan() {
     test("foo(Number.NaN)", "foo(NaN)");
+    test(
+        "function f(NaN) { return [Number.NaN, Number['NaN'], NaN]; }",
+        "function f(NaN) { return [0 / 0, 0 / 0, NaN]; }",
+    );
     test_same("var Number; foo(Number.NaN)");
     test_same("let Number; foo((void 0).NaN)");
 }
@@ -315,14 +318,14 @@ fn pure_constructors() {
 
     test("new AggregateError(a)", "AggregateError(a)");
     test_same("new ArrayBuffer(a)");
-    test_same("new Boolean(a)");
+    test("new Boolean(a)", "a");
     test_same("new DataView(a)");
     test_same("new Date(a)");
     test("new Error(a)", "Error(a)");
     test("new EvalError(a)", "EvalError(a)");
     test_same("new Map(a)");
     test_same("new Number(a)");
-    test_same("new Object(a)");
+    test("new Object(a)", "a");
     test("new RangeError(a)", "RangeError(a)");
     test("new ReferenceError(a)", "ReferenceError(a)");
     test_same("new RegExp(a)");
@@ -333,6 +336,20 @@ fn pure_constructors() {
     test("new URIError(a)", "URIError(a)");
     test_same("new WeakMap(a)");
     test_same("new WeakSet(a)");
+
+    test("new DataView(new ArrayBuffer(8))", "");
+    test("new DataView(new Set())", "new DataView(/* @__PURE__ */ new Set())");
+    test("new Set(new Date())", "new Set(/* @__PURE__ */ new Date())");
+    test("new Map(new Set([1]))", "new Map(/* @__PURE__ */ new Set([1]))");
+    test("new WeakSet([{}])", "");
+    test("new WeakMap([[{}, value()]])", "value()");
+    test_same("new String([Symbol()])");
+
+    for expr in
+        ["new WeakSet([1])", "new WeakMap([[1, 2]])", "new Int8Array(-1)", "new Date(2025, 1n)"]
+    {
+        test(&format!("if ({expr}) after()"), &format!("{expr}, after()"));
+    }
 }
 
 #[test]
@@ -355,13 +372,6 @@ fn remove_unused_use_strict_directive() {
     test("'use strict'; function _() { 'use strict' }", "function _() {}");
     test("'use strict';", "");
 }
-
-// Legal comments anchored to a removed `"use strict"` directive are rescued
-// by the same preserved-comment orphan flush used for #19750: the
-// directive's `span.start` is gone, but the orphan re-anchors at the next
-// surviving statement. Pin that for the legal-comment subset of #19748.
-// Normal comments above a removed directive are not covered; only comments
-// with file-level meaning are preserved when their anchor is removed.
 
 #[test]
 fn preserve_legal_comment_above_removed_use_strict() {

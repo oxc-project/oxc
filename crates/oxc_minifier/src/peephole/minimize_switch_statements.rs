@@ -1,12 +1,9 @@
-use super::{PeepholeOptimizations, minimize_statements::FindNestedBreak};
+use super::{FindVarOrTaggedTemplate, PeepholeOptimizations, minimize_statements::FindNestedJump};
 use crate::keep_var::KeepVar;
 use crate::{TraverseCtx, is_terminated::IsTerminated};
 use oxc_allocator::{ArenaVec, TakeIn};
-use oxc_ast::ast::{
-    BinaryOperator, Expression, Statement, SwitchStatement, TaggedTemplateExpression,
-    VariableDeclaration,
-};
-use oxc_ast_visit::{VisitJs, walk_js};
+use oxc_ast::ast::{BinaryOperator, Expression, Statement, SwitchCase, SwitchStatement};
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::{constant_evaluation::ConstantEvaluation, side_effects::MayHaveSideEffects};
 use oxc_span::{ContentEq, SPAN};
 
@@ -41,7 +38,7 @@ impl<'a> PeepholeOptimizations {
             if body.is_terminated()
                 && !body.iter().any(Self::statement_cares_about_scope)
                 && Self::statements_content_eq(body_stmts, next_stmts)
-                && !FindVarOrTaggedTemplate::has_var_or_tagged_template(body)
+                && !FindVarOrTaggedTemplate::in_statements(body)
             {
                 for dropped in cases[index].consequent.drain(..) {
                     ctx.drop_statement(&dropped);
@@ -59,6 +56,70 @@ impl<'a> PeepholeOptimizations {
             }
             _ => stmts,
         }
+    }
+
+    /// Lower a small exhaustive switch to one return so expression inlining
+    /// can substitute its discriminant. Literal comparisons cannot change the
+    /// binding between reads, even if a selected return has side effects.
+    pub fn fold_switch_returns(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Statement::SwitchStatement(switch) = stmt else { return };
+        let Some((default, cases)) = switch.cases.split_last() else { return };
+        if !(2..=4).contains(&cases.len())
+            || !default.is_default_case()
+            || !ctx.current_scope_flags().is_strict_mode()
+            || !cases.iter().all(|case| case.test.as_ref().is_some_and(Expression::is_literal))
+            || !switch.cases.iter().all(|case| {
+                matches!(case.consequent.as_slice(),
+                [Statement::ReturnStatement(ret)] if ret.argument.is_some())
+            })
+        {
+            return;
+        }
+        let Expression::Identifier(id) = &switch.discriminant else { return };
+        let Some(symbol) = ctx.scoping().get_reference(id.reference_id()).symbol_id() else {
+            return;
+        };
+        if !Self::is_initialized_local(symbol, ctx) {
+            return;
+        }
+        let (span, name) = (id.span, id.name);
+        ctx.replace_statement_with(stmt, |stmt, ctx| {
+            let Statement::SwitchStatement(switch) = stmt else { unreachable!() };
+            let scope = switch.scope_id();
+            let SwitchStatement { span: body_span, discriminant, mut cases, .. } = switch.unbox();
+            let mut default = cases.pop().unwrap();
+            let Statement::ReturnStatement(ret) = &mut default.consequent[0] else {
+                unreachable!()
+            };
+            let mut result = ret.argument.take().unwrap();
+            let mut first = Some(discriminant);
+            while let Some(mut case) = cases.pop() {
+                let Statement::ReturnStatement(value) = case.consequent.pop().unwrap() else {
+                    unreachable!()
+                };
+                let left = if cases.is_empty() {
+                    first.take().unwrap()
+                } else {
+                    ctx.new_read_identifier(span, name, Some(symbol))
+                };
+                let test = Expression::new_binary_expression(
+                    case.span,
+                    left,
+                    BinaryOperator::StrictEquality,
+                    case.test.unwrap(),
+                    ctx,
+                );
+                result = Expression::new_conditional_expression(
+                    case.span,
+                    test,
+                    value.unbox().argument.unwrap(),
+                    result,
+                    ctx,
+                );
+            }
+            ret.argument = Some(result);
+            Statement::new_block_statement_with_scope_id(body_span, default.consequent, scope, ctx)
+        });
     }
 
     /// Lowers a switch with one case and a default to an `if` statement when
@@ -81,7 +142,7 @@ impl<'a> PeepholeOptimizations {
             || [first, second].into_iter().any(|case| {
                 let consequent = Self::without_trailing_break(&case.consequent);
                 consequent.iter().any(Self::statement_cares_about_scope)
-                    || FindNestedBreak::has_unlabelled_break(consequent)
+                    || FindNestedJump::has_unlabelled_break(consequent)
             })
         {
             return;
@@ -138,6 +199,51 @@ impl<'a> PeepholeOptimizations {
             && left.iter().zip(right).all(|(left, right)| left.content_eq(right))
     }
 
+    /// A group of labels ending in just `break` behaves like a miss if nothing falls
+    /// into it and no later test can match the same value or have side effects.
+    fn drop_break_only_switch_cases(
+        cases: &mut ArenaVec<'a, SwitchCase<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if cases.iter().any(SwitchCase::is_default_case) {
+            return;
+        }
+
+        let is_break_only = |case: &SwitchCase<'_>| {
+            matches!(
+                case.consequent.as_slice(),
+                [Statement::BreakStatement(b)] if b.label.is_none()
+            )
+        };
+        let mut start = cases.len() - 1;
+        while let Some(end) = cases[..start].iter().rposition(is_break_only) {
+            let previous = cases[..end].iter().rposition(|case| !case.consequent.is_empty());
+            start = previous.map_or(0, |i| i + 1);
+            if previous.is_some_and(|i| !cases[i].consequent.is_terminated()) {
+                continue;
+            }
+
+            if !cases[start..]
+                .iter()
+                .all(|case| case.test.as_ref().is_some_and(Self::is_pure_primitive_literal))
+            {
+                break;
+            }
+            let later = &cases[end + 1..];
+            if cases[start..=end].iter().any(|case| {
+                let Some(value) = case.test.evaluate_value(ctx) else { return true };
+                later
+                    .iter()
+                    .any(|case| case.test.evaluate_value(ctx).is_none_or(|other| other == value))
+            }) {
+                continue;
+            }
+            for case in cases.drain(start..=end) {
+                ctx.drop_switch_case(&case);
+            }
+        }
+    }
+
     /// Drops cases that cannot run for the chosen discriminant while preserving any
     /// observable case tests and hoisted `var` bindings.
     pub fn drop_unreachable_switch_cases(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -156,6 +262,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         let Some(discriminant) = switch_stmt.discriminant.evaluate_value(ctx) else {
+            Self::drop_break_only_switch_cases(&mut switch_stmt.cases, ctx);
             return;
         };
 
@@ -266,38 +373,5 @@ impl<'a> PeepholeOptimizations {
         } else {
             Expression::new_sequence_expression(SPAN, expressions, ctx)
         }
-    }
-}
-
-/// Finds content that an identical case body cannot share with the next one: a
-/// tagged template, whose call site owns its template object, or a `var`
-/// declaration, whose dropped declarator would stay among the symbol's
-/// redeclarations.
-#[derive(Default)]
-struct FindVarOrTaggedTemplate {
-    found: bool,
-}
-
-impl FindVarOrTaggedTemplate {
-    fn has_var_or_tagged_template(stmts: &[Statement]) -> bool {
-        let mut visitor = Self::default();
-        for stmt in stmts {
-            visitor.visit_statement(stmt);
-        }
-        visitor.found
-    }
-}
-
-impl<'a> VisitJs<'a> for FindVarOrTaggedTemplate {
-    fn visit_variable_declaration(&mut self, it: &VariableDeclaration<'a>) {
-        if it.kind.is_var() {
-            self.found = true;
-        } else {
-            walk_js::walk_variable_declaration(self, it);
-        }
-    }
-
-    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
-        self.found = true;
     }
 }

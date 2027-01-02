@@ -12,7 +12,7 @@ use oxc_regular_expression::{
 };
 
 use crate::{
-    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber, ValueType,
+    DetermineValueType, GlobalContext, ToBigInt, ToJsString, ToNumber,
     to_primitive::{ToPrimitive, ToPrimitiveResult},
 };
 
@@ -142,7 +142,7 @@ pub(super) fn is_pure_global_function<'a>(
     match name {
         // Number(Symbol()), Symbol(Symbol()), and Error(Symbol()) throw on coercion.
         "Number" | "Symbol" => !first_arg_may_be_symbol(args, ctx),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
         "BigInt" => {
             // BigInt requires a valid value and can execute user code during ToPrimitive.
             let Some(expr) = args.first().and_then(Argument::as_expression) else { return false };
@@ -158,10 +158,17 @@ pub(super) fn is_pure_global_function<'a>(
         "encodeURI" | "encodeURIComponent" => is_pure_uri_call(args, false, ctx),
         // ToNumber throws on a BigInt; ToString-coercing globals accept it.
         "isNaN" | "isFinite" => !any_arg_throws_to_number(args, ctx),
+        // Only the radix undergoes ToNumber. A spread can supply it or shift
+        // a later argument into its position.
+        "parseInt" => match args {
+            [Argument::SpreadElement(_), ..] | [_, Argument::SpreadElement(_), ..] => false,
+            [_, radix, ..] => !any_arg_throws_to_number(std::slice::from_ref(radix), ctx),
+            _ => true,
+        },
         "RegExp" => is_valid_regexp(args, ctx),
         // String() accepts Symbols, Date() ignores its arguments, and the other
         // coercions are pure under the existing coercion-method assumptions.
-        "Date" | "Boolean" | "Object" | "String" | "escape" | "parseFloat" | "parseInt" => true,
+        "Date" | "Boolean" | "Object" | "String" | "escape" | "parseFloat" => true,
         _ => false,
     }
 }
@@ -192,39 +199,74 @@ pub fn is_pure_global_constructor<'a>(
         // ToString(Symbol) and ToNumeric(Symbol) throw. Both constructors accept BigInt.
         "String" | "Number" => !first_arg_may_be_symbol(args, ctx),
         "ArrayBuffer" => is_valid_array_buffer(args, ctx),
-        // Date's ToNumber conversion also throws on BigInt.
-        "Date" => args.first().is_none_or(|arg| {
-            arg.as_expression()
-                .is_some_and(|expr| expr.to_primitive(ctx).is_symbol_or_bigint() == Some(false))
-        }),
-        name if is_error_constructor(name) => !first_arg_may_be_symbol(args, ctx),
+        "DataView" => matches!(args, [Argument::NewExpression(buffer)]
+            if ctx.is_global_expr("ArrayBuffer", &buffer.callee)),
+        "Date" => args
+            .iter()
+            .take(7)
+            .all(|arg| coercion_type(arg, ctx).is_symbol_or_bigint() == Some(false)),
+        name if is_error_constructor(name) => is_pure_error_constructor(args, ctx),
+        "AggregateError" => match args {
+            [Argument::ArrayExpression(_)] => true,
+            [arg] => arg.as_expression().is_some_and(|e| e.value_type(ctx).is_string()),
+            _ => false,
+        },
         name if is_typed_array_constructor(name) => {
-            // Object arguments can call @@iterator; BigInt throws during ToNumber.
-            args.first().is_none_or(|arg| {
-                arg.as_expression().is_some_and(|expr| {
-                    matches!(
-                        expr.value_type(ctx),
-                        ValueType::Number
-                            | ValueType::String
-                            | ValueType::Boolean
-                            | ValueType::Null
-                            | ValueType::Undefined
-                    )
-                })
-            })
+            // Negative lengths throw even when maximum allocation errors are ignored.
+            args.is_empty() || matches!(args, [Argument::NumericLiteral(lit)] if lit.value >= 0.0)
         }
         "RegExp" => is_valid_regexp(args, ctx),
         "Object" | "Boolean" => true,
-        _ => is_pure_collection_constructor(name, args, ctx),
+        "Map" | "WeakMap" | "Set" | "WeakSet" => is_pure_collection_constructor(name, args, ctx),
+        _ => false,
     }
 }
 
-/// Whether the first argument can produce a Symbol from ToPrimitive.
-/// Object coercions are governed by the existing coercion-method assumptions.
-fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
-    args.first().is_some_and(|arg| {
-        arg.as_expression().is_none_or(|expr| expr.to_primitive(ctx).is_symbol() != Some(false))
+fn is_pure_error_constructor<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
+    // Reading options.cause can invoke a getter or a proxy trap.
+    args.len() <= 1 && !first_arg_may_be_symbol(args, ctx)
+}
+
+fn coercion_type<'a>(arg: &Argument<'a>, ctx: &impl GlobalContext<'a>) -> ToPrimitiveResult {
+    // Array stringification can throw on a Symbol element before producing a string.
+    if matches!(arg, Argument::ArrayExpression(array) if !array.elements.is_empty()) {
+        return ToPrimitiveResult::Undetermined;
+    }
+    arg.as_expression().map_or(ToPrimitiveResult::Undetermined, |expr| expr.to_primitive(ctx))
+}
+
+pub(super) fn is_pure_typed_array_of<'a>(
+    name: &str,
+    args: &[Argument<'a>],
+    ctx: &impl GlobalContext<'a>,
+) -> bool {
+    let bigint = matches!(name, "BigInt64Array" | "BigUint64Array");
+    args.iter().all(|arg| match coercion_type(arg, ctx) {
+        // Unknown arguments are assumed safe, but coercing a known object can throw.
+        ToPrimitiveResult::Undetermined => {
+            let Some(expr) = arg.as_expression() else { return false };
+            if let Expression::CallExpression(call) = expr
+                && let Some(id) = call.callee.get_identifier_reference()
+                && id.name == "Symbol"
+                && ctx.is_global_reference(id)
+            {
+                return false;
+            }
+            expr.value_type(ctx).is_undetermined()
+        }
+        ToPrimitiveResult::Symbol => false,
+        ToPrimitiveResult::BigInt => bigint,
+        ToPrimitiveResult::Boolean => true,
+        ToPrimitiveResult::String if bigint => {
+            arg.as_expression().is_some_and(|expr| expr.to_big_int(ctx).is_some())
+        }
+        // ToBigInt rejects even integral Numbers.
+        _ => !bigint,
     })
+}
+
+fn first_arg_may_be_symbol<'a>(args: &[Argument<'a>], ctx: &impl GlobalContext<'a>) -> bool {
+    args.first().is_some_and(|arg| coercion_type(arg, ctx).is_symbol() != Some(false))
 }
 
 /// Whether any argument is provably a BigInt, for which `ToNumber` throws a `TypeError`.
@@ -258,47 +300,54 @@ pub fn is_typed_array_constructor(name: &str) -> bool {
             | "Float32Array" | "Float64Array" | "BigInt64Array" | "BigUint64Array")
 }
 
-/// Whether a collection constructor (`Map`, `Set`, `WeakMap`, `WeakSet`) call is pure.
-///
-/// These constructors iterate their argument via `Symbol.iterator`, which can have side effects
-/// when the argument is a variable reference (custom iterators, proxies, etc.).
-/// Only provably safe arguments are considered pure:
-/// - No arguments: `new Set()`, `new Map()`
-/// - `null` or `undefined`: `new Set(null)`, `new Map(undefined)`
-/// - Array literals: `new Set([1,2,3])`, `new Map([[k,v]])`
-///
-/// Following esbuild and Rollup behavior.
-pub(super) fn is_pure_collection_constructor<'a>(
+fn is_pure_collection_constructor<'a>(
     name: &str,
     args: &[Argument<'a>],
-    ctx: &impl MayHaveSideEffectsContext<'a>,
+    ctx: &impl GlobalContext<'a>,
 ) -> bool {
-    if !matches!(name, "Set" | "Map" | "WeakSet" | "WeakMap") {
-        return false;
-    }
-    match args.first() {
-        // No arguments: always pure
-        None => true,
-        Some(arg) => match arg.as_expression() {
-            Some(Expression::NullLiteral(_)) => true,
-            Some(Expression::Identifier(id))
-                if id.name == "undefined" && ctx.is_global_reference(id) =>
-            {
-                true
+    let Some(arg) = args.first() else { return true };
+    let Some(expr) = arg.as_expression() else { return false };
+    match expr {
+        Expression::ArrayExpression(array) => {
+            let is_object = |element: &ArrayExpressionElement<'a>| {
+                element.as_expression().is_some_and(|key| key.value_type(ctx).is_object())
+            };
+            match name {
+                "Set" => true,
+                "WeakSet" => array.elements.iter().all(is_object),
+                "Map" | "WeakMap" => array.elements.iter().all(|element| {
+                    let ArrayExpressionElement::ArrayExpression(entry) = element else {
+                        return false;
+                    };
+                    name == "Map" || entry.elements.first().is_some_and(is_object)
+                }),
+                _ => unreachable!(),
             }
-            Some(Expression::ArrayExpression(arr)) => {
-                // For Map/WeakMap, each element must also be an array literal (key-value pair)
-                if matches!(name, "Map" | "WeakMap") {
-                    arr.elements
-                        .iter()
-                        .all(|el| matches!(el, ArrayExpressionElement::ArrayExpression(_)))
-                } else {
-                    true
-                }
-            }
-            _ => false,
-        },
+        }
+        Expression::StringLiteral(s) => name == "Set" || s.value.is_empty(),
+        _ => {
+            let ty = expr.value_type(ctx);
+            ty.is_null_or_undefined() || (name == "Set" && ty.is_string())
+        }
     }
+}
+
+/// Whether an unshadowed built-in callee can be read before evaluating an initializer.
+/// Some constructors are absent from the globals assumed to exist on all targets.
+pub fn is_stable_builtin_callee(name: &str) -> bool {
+    (is_known_global_constructor(name)
+        || matches!(
+            name,
+            "decodeURI"
+                | "decodeURIComponent"
+                | "encodeURI"
+                | "encodeURIComponent"
+                | "isFinite"
+                | "isNaN"
+                | "parseFloat"
+                | "parseInt"
+        ))
+        && is_known_global_identifier(name)
 }
 
 /// Whether the name matches any known global constructors.
@@ -565,6 +614,34 @@ fn is_function_prototype_property(property: &str) -> bool {
         || is_object_prototype_property(property)
 }
 
+/// Whether a numeric literal exposes this property without running a getter.
+pub fn is_number_prototype_property(property: &str) -> bool {
+    is_object_prototype_property(property)
+        || matches!(property, "toExponential" | "toFixed" | "toPrecision")
+}
+
+/// Whether a string literal exposes this property without running a getter.
+#[rustfmt::skip]
+pub fn is_string_prototype_property(property: &str) -> bool {
+    is_object_prototype_property(property) || matches!(property,
+        "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
+        | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
+        | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
+        | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
+        | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
+        | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
+        | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
+        | "trimRight" | "trimStart"
+    )
+}
+
+/// Whether a property read is stable assuming ECMAScript built-ins are not patched.
+/// Host APIs such as `console` may be safe to read without being stable.
+pub fn is_stable_builtin_property(global: &str, property: &str) -> bool {
+    (matches!(global, "JSON" | "Math" | "Reflect" | "Intl") || is_known_global_constructor(global))
+        && is_known_global_property(global, property)
+}
+
 /// Whether the property read on a known global is side-effect-free.
 ///
 /// For example, `Math.PI`, `Array.isArray`, `console.log`, `Object.keys` are all
@@ -715,9 +792,7 @@ pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property
             "clear" | "delete" | "entries" | "forEach" | "get" | "getOrInsert"
             | "getOrInsertComputed" | "has" | "keys" | "set" | "values"
         ),
-        "Number" => is_object_prototype_property(property) || matches!(property,
-            "toExponential" | "toFixed" | "toPrecision"
-        ),
+        "Number" => is_number_prototype_property(property),
         "Promise" => is_object_prototype_property(property) || matches!(property,
             "catch" | "finally" | "then"
         ),
@@ -731,16 +806,7 @@ pub(super) fn is_known_global_property_deep(global: &str, middle: &str, property
             | "intersection" | "isDisjointFrom" | "isSubsetOf" | "isSupersetOf" | "keys"
             | "symmetricDifference" | "union" | "values"
         ),
-        "String" => is_object_prototype_property(property) || matches!(property,
-            "anchor" | "at" | "big" | "blink" | "bold" | "charAt" | "charCodeAt" | "codePointAt"
-            | "concat" | "endsWith" | "fixed" | "fontcolor" | "fontsize" | "includes" | "indexOf"
-            | "isWellFormed" | "italics" | "lastIndexOf" | "length" | "link" | "localeCompare"
-            | "match" | "matchAll" | "normalize" | "padEnd" | "padStart" | "repeat" | "replace"
-            | "replaceAll" | "search" | "slice" | "small" | "split" | "startsWith" | "strike"
-            | "sub" | "substr" | "substring" | "sup" | "toLocaleLowerCase" | "toLocaleUpperCase"
-            | "toLowerCase" | "toUpperCase" | "toWellFormed" | "trim" | "trimEnd" | "trimLeft"
-            | "trimRight" | "trimStart"
-        ),
+        "String" => is_string_prototype_property(property),
         // Excludes URL prototype getters (`href`, `origin`, etc.), which throw `TypeError`.
         "URL" => is_object_prototype_property(property) || property == "toJSON",
         // Excludes `size` (throws `TypeError` on `URLSearchParams.prototype`).

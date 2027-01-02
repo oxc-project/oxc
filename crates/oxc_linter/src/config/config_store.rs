@@ -1,6 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -9,6 +9,7 @@ use crate::{
     AllowWarnDeny,
     external_plugin_store::{ExternalOptionsId, ExternalPluginStore, ExternalRuleId},
     rules::{RULES, RuleEnum},
+    utils::ReactCompilerEnvOptions,
 };
 
 use super::{
@@ -25,6 +26,9 @@ pub struct ResolvedLinterState {
     pub config: Arc<LintConfig>,
 
     pub external_rules: Arc<[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)]>,
+    /// Precomputed shared React Compiler environment additions for `rules`,
+    /// avoiding per-file rule scans and option clones in `Linter::run`.
+    pub(crate) react_compiler_env_options: Arc<ReactCompilerEnvOptions>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -78,6 +82,10 @@ pub struct Config {
 
     /// An optional set of overrides to apply to the base state depending on the file being linted.
     pub(crate) overrides: ResolvedOxlintOverrides,
+
+    /// Cache only single matches so the number of cached states is bounded by the
+    /// number of overrides, even when many file patterns overlap.
+    single_override_states: Box<[OnceLock<ResolvedLinterState>]>,
 }
 
 impl Config {
@@ -92,24 +100,29 @@ impl Config {
         config: LintConfig,
         overrides: ResolvedOxlintOverrides,
     ) -> Self {
+        let active_rules: Arc<[(RuleEnum, RuleConfig)]> = Arc::from(
+            rules
+                .iter()
+                .filter(|(_, config)| config.severity.is_warn_deny())
+                .cloned()
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        );
+        let react_compiler_env_options =
+            Arc::new(ReactCompilerEnvOptions::from_rules(&active_rules));
         Config {
             base: ResolvedLinterState {
-                rules: Arc::from(
-                    rules
-                        .iter()
-                        .filter(|(_, config)| config.severity.is_warn_deny())
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                ),
+                rules: active_rules,
                 config: Arc::new(config),
                 external_rules: Arc::from({
                     external_rules.retain(|(_, _, sev)| sev.is_warn_deny());
                     external_rules.into_boxed_slice()
                 }),
+                react_compiler_env_options,
             },
             base_rules: rules,
             categories,
+            single_override_states: overrides.iter().map(|_| OnceLock::new()).collect(),
             overrides,
         }
     }
@@ -196,17 +209,26 @@ impl Config {
 
         let path = relative_path.to_string_lossy();
         let path = path.as_ref();
-        let overrides_to_apply = self
-            .overrides
-            .iter()
-            .filter(|config| config.files.is_match(path) && !config.exclude_files.is_match(path));
-
-        let mut overrides_to_apply = overrides_to_apply.peekable();
-
-        if overrides_to_apply.peek().is_none() {
+        let mut matching = self.overrides.iter().enumerate().filter(|(_, config)| {
+            config.files.is_match(path) && !config.exclude_files.is_match(path)
+        });
+        let Some((index, first)) = matching.next() else {
             return self.base.clone();
+        };
+        let mut remaining = matching.map(|(_, config)| config).peekable();
+        let single = remaining.peek().is_none();
+        let resolve = || self.resolve_overrides(std::iter::once(first).chain(remaining));
+        if single {
+            self.single_override_states[index].get_or_init(resolve).clone()
+        } else {
+            resolve()
         }
+    }
 
+    fn resolve_overrides<'a>(
+        &self,
+        overrides_to_apply: impl Iterator<Item = &'a ResolvedOxlintOverride> + Clone,
+    ) -> ResolvedLinterState {
         let mut env = self.base.config.env.clone();
         let mut globals = self.base.config.globals.clone();
         let mut plugins = self.base.config.plugins;
@@ -330,10 +352,12 @@ impl Config {
             .map(|(rule_id, (options_id, severity))| (rule_id, options_id, severity))
             .collect::<Vec<_>>();
 
+        let react_compiler_env_options = Arc::new(ReactCompilerEnvOptions::from_rules(&rules));
         ResolvedLinterState {
             rules: Arc::from(rules.into_boxed_slice()),
             config,
             external_rules: Arc::from(external_rules.into_boxed_slice()),
+            react_compiler_env_options,
         }
     }
 }
@@ -501,7 +525,7 @@ mod test {
 
     use rustc_hash::FxHashMap;
     use serde_json::{Value, json};
-    use smallvec::smallvec;
+    use smallvec::SmallVec;
 
     use super::{ConfigStore, ExternalRuleId, ResolvedOxlintOverrides};
     use crate::{
@@ -1414,8 +1438,10 @@ mod test {
 
         // Base config has external rule with options A, severity warn
         let base_external_rule_id = store.lookup_rule_id("custom", "my-rule").unwrap();
-        let base_options_id =
-            store.add_options(ExternalRuleId::DUMMY, &smallvec![serde_json::json!({ "opt": "A" })]);
+        let base_options_id = store.add_options(
+            ExternalRuleId::DUMMY,
+            &SmallVec::from([serde_json::json!({ "opt": "A" })]),
+        );
 
         let base = Config::new(
             vec![],
@@ -1436,7 +1462,7 @@ mod test {
                         base_external_rule_id,
                         store.add_options(
                             ExternalRuleId::DUMMY,
-                            &smallvec![serde_json::json!({ "opt": "B" })],
+                            &SmallVec::from([serde_json::json!({ "opt": "B" })]),
                         ),
                         AllowWarnDeny::Deny,
                     )],
@@ -1903,6 +1929,11 @@ mod test {
             generated.rules.iter().any(|(rule, _)| rule.name() == "no-console"),
             "excludeFiles should not globally ignore the file"
         );
+
+        let other = config.apply_overrides(Path::new("src/other.generated.js"));
+        assert!(Arc::ptr_eq(&generated.rules, &other.rules));
+        let regular_again = config.apply_overrides(Path::new("src/other.js"));
+        assert!(regular_again.rules.iter().any(|(rule, _)| rule.name() == "no-var"));
     }
 
     #[test]

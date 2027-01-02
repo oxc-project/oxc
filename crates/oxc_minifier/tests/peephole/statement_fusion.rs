@@ -20,6 +20,50 @@ fn fold_block_with_statements() {
 }
 
 #[test]
+fn fuse_across_hoisted_functions() {
+    test_options_source_type(
+        "function install() { strats.data = data; function mergeHook() {} hooks.forEach(hook => { strats[hook] = mergeHook }) }",
+        "function install() { function mergeHook() {} strats.data = data, hooks.forEach(hook => { strats[hook] = mergeHook }) }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test(
+        "a(); function f() {} function g() {} b(); function h() {} c()",
+        "function f() {} function g() {} function h() {} a(), b(), c()",
+    );
+    test("{ a(); function f() {} b() }", "{ function f() {} a(), b() }");
+}
+
+#[test]
+fn keep_single_use_call_for_block_inlining() {
+    test_smallest(
+        "function init(ctor) { if (!ctor) throw error(); register(ctor) }
+         export function make() { init(Ctor); function Ctor() {} use(Ctor); return Ctor }",
+        "export function make() { if (!Ctor) throw error(); register(Ctor);
+         function Ctor() {} return use(Ctor), Ctor }",
+    );
+}
+
+#[test]
+fn preserve_statement_fusion_barriers() {
+    test_same_options_source_type(
+        "{ before(); function f() {} after() }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same_options_source_type(
+        "switch (x) { case 1: before(); function f() {} after(); case 2: other() }",
+        SourceType::script(),
+        &default_options(),
+    );
+    test_same("a(); class C extends base() {} function f() {} b()");
+    test_same("a(); function f() {}");
+    let mut options = default_options();
+    options.sequences = false;
+    test_same_options("a(); function f() {} b()", &options);
+}
+
+#[test]
 fn fold_block_into_if() {
     test("a;b;c;if(x){}", "a,b,c,x");
     test("a;b;c;if(x,y){}else{}", "a, b, c, x, y");
@@ -100,7 +144,7 @@ fn fuse_into_block() {
 
 #[test]
 fn fuse_into_switch_cases() {
-    test("switch (_) { case _: a; return b }", "switch (_) { case _: return a, b }");
+    test("switch (_) { case _: a; return b }", "if (_ === _) return a, b;");
 }
 
 #[test]
@@ -232,6 +276,15 @@ fn collapse_assignment_during_fusion() {
 #[test]
 fn collapse_assignment_in_sequence() {
     test("function f(a) { return a = g(), a }", "function f(a) { return a = g() }");
+    test("function f(a) { return (g(), a += h()), a }", "function f(a) { return g(), a += h() }");
+    test(
+        "function f(a) { return (g(), (h(), a = i())), a > 0 }",
+        "function f(a) { return g(), h(), (a = i()) > 0 }",
+    );
+    test_smallest(
+        "export function f(a, flag) { g(); append(); return a; function append() { if (flag) a += 1; a += h() } }",
+        "export function f(a, flag) { return g(), flag && (a += 1), a += h() }",
+    );
     test("function f(a) { return a = g(), !a }", "function f(a) { return !(a = g()) }");
     test("function f(a) { return a = g(), a && h() }", "function f(a) { return (a = g()) && h() }");
     test(
@@ -258,7 +311,7 @@ fn collapse_assignment_in_sequence() {
     );
     test_smallest(
         "export function f(a) { a = g(); return a < 16 }",
-        "export function f(a) { return (a = g()) < 16 }",
+        "export function f(a) { return g() < 16 }",
     );
     test(
         "let a = 0; export function f() { return a = g(), a < 16 }",
@@ -268,7 +321,7 @@ fn collapse_assignment_in_sequence() {
     test_same("function f(a) { return a = g(), h() + a }");
     test_same("function f(a, b) { return a = g(), b && a }");
     test_same("function f(a, b) { return a = g(), b ? a : c }");
-    test_same("function f(a) { return a = g(), delete a }");
+    test("function f(a) { return a = g(), delete a }", "function f(a) { return a = g(), !1 }");
     test_same("function f(a) { return a = g(), h(a) }");
     test_same("function f() { return x = g(), x < 16 }");
     test_same("x = function a() { return a = g(), a < 16 }");
@@ -338,6 +391,40 @@ fn collapse_assignment_into_member_base() {
 }
 
 #[test]
+fn collapse_assignment_into_computed_write_key() {
+    test_smallest(
+        "export function setProp(res, name, val) { name = camelize(val), res[name] = { type: null }; return name }",
+        "export function setProp(res, name, val) { return res[name = camelize(val)] = { type: null }, name }",
+    );
+    test(
+        "function f(key) { const obj = get(); key = g(); return obj[key] = h(key) }",
+        "function f(key) { let obj = get(); return obj[key = g()] = h(key) }",
+    );
+    test(
+        "function f(obj, key) { return key ??= g(), obj[key] += h() }",
+        "function f(obj, key) { return obj[key ??= g()] += h() }",
+    );
+}
+
+#[test]
+fn keep_assignment_before_computed_write() {
+    test_same("function f(obj) { return obj = g(), obj[obj] = h() }");
+    test_same("function f(key) { return key ||= g(), obj[key] = h() }");
+    test_same("function f(key) { return key = g(), get()[key] = h() }");
+    test_same("function f(obj, key) { return key = g(), obj.data[key] = h() }");
+    test_same("function f(obj, key) { return key = g(obj = other), obj[key] = h() }");
+    test_same("function f(obj, key) { return key = g(() => obj = other), obj[key] = h() }");
+    test_same("function f(obj, key) { return key = g(), obj[h(key)] = i() }");
+    test_same("import { obj } from 'm'; function f(key) { return key = g(), obj[key] = h() }");
+    test_same("async function f(key) { return key = await g(), obj[key] = h() } var obj = get()");
+    test_same_options_source_type(
+        "function f(obj, key) { return key = g(arguments), obj[key] = h() }",
+        SourceType::script(),
+        &default_options(),
+    );
+}
+
+#[test]
 fn keep_indirect_member_access() {
     test_same("function f(a) { return (a = g(), a.x)() }");
     test_same("function f(a) { return (a = g(), a?.x)() }");
@@ -367,7 +454,7 @@ fn keep_unsupported_member_reads() {
     test_same("function f(a) { return a = g(), /* @__PURE__ */ a.x() }");
     test_smallest(
         "export function f(a) { return void (a = g(), /*#__PURE__*/ a.x()) }",
-        "export function f(a) { a = g() }",
+        "export function f(a) { g() }",
     );
     test_same("function f(a) { return a = g(), a.x = h() }");
     test_same("function f(a) { return a = g(), h() && a.x }");
@@ -426,7 +513,7 @@ fn collapse_assignment_into_local_copy() {
     );
     test_smallest(
         "export function f(b) { var a = 0; return a = g(), b = a }",
-        "export function f(b) { return b = g() }",
+        "export function f(b) { return g() }",
     );
 }
 
@@ -434,11 +521,11 @@ fn collapse_assignment_into_local_copy() {
 fn preserve_observable_copy_source_writes() {
     test_smallest(
         "export function f(b) { let a = init(); return a = () => 1, b = a, b.name }",
-        "export function f(b) { let a = init(); return a = () => 1, (b = a).name }",
+        "export function f(b) { let a = init(); return a = () => 1, a.name }",
     );
     test_smallest(
         "export function f(b) { var a = init(); return a = class { static x = this.name }, b = a, b.x }",
-        "export function f(b) { var a = init(); return a = class { static x = this.name }, (b = a).x }",
+        "export function f(b) { var a = init(); return a = class { static x = this.name }, a.x }",
     );
     test_same_smallest(
         "export function f(b) { try { run() } catch (err) { return [b, err.name] } let a = init(); function run() { a = g(), b = a } return b }",
@@ -606,6 +693,12 @@ fn check_equal_chain_depth(value: &str) {
 
 #[test]
 fn chain_equal_local_reads() {
+    test_smallest(
+        "export let x, y; export function setVars(value) { x = value; y = value; }",
+        "export let x, y; export function setVars(value) { y = x = value; }",
+    );
+    test_same_smallest("export let x, y; export function copy(value) { x = value, y = x }");
+    test_same_smallest("export let x, y; export function setVars(a, b) { x = a, y = b }");
     test_options_with_iterations(
         "function f(a,b,c,x) { a = x; b = x; return c = x }",
         "function f(a,b,c,x) { return c = b = a = x }",
@@ -709,6 +802,10 @@ fn collapse_update_into_following_read() {
     test("function f(a) { return a--, a && g() }", "function f(a) { return --a && g() }");
     test("function f(a) { a--; if (a === 0) g() }", "function f(a) { --a === 0 && g() }");
     test(
+        "function f(n) { n++; if (n > 1) { a(); return n; } b(); return n; }",
+        "function f(n) { return ++n > 1 ? a() : b(), n }",
+    );
+    test(
         "function f(a) { return g(), a--, a === 0 && h(), k() }",
         "function f(a) { return g(), --a === 0 && h(), k() }",
     );
@@ -729,7 +826,7 @@ fn collapse_update_into_following_read() {
     test_same("function f(a, b) { return a--, b + a }");
     test_same("function f(a) { return a--, a.b }");
     test_same("function f(a) { return a--, a-- }");
-    test_same("function f(a) { return a--, delete a }");
+    test("function f(a) { return a--, delete a }", "function f(a) { return a--, !1 }");
     test_same("x = function a() { return a--, a === 0 }");
     test_options_source_type(
         "var a = 0; foo((a--, a === 0))",

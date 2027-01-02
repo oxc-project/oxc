@@ -14,12 +14,9 @@ use crate::{
     },
     print::{
         import_declaration::format_source_with_clause_and_semicolon,
-        semicolon::{
-            FormatContentWithSemicolon, OptionalSemicolon,
-            semicolon_terminated_expression_content_end,
-        },
+        semicolon::{FormatContentWithSemicolon, OptionalSemicolon, right_edge_leaf_end},
     },
-    utils::decorators_before_export_start,
+    utils::{decorators_before_export_start, statement_body::FormatBeforeOpener},
     write,
 };
 
@@ -129,14 +126,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportDefaultDeclaration<'a>> {
             f,
         );
 
-        if declaration.is_expression() {
-            let content_end = semicolon_terminated_expression_content_end(
-                f,
-                declaration.as_ref().to_expression(),
-                declaration.span().end,
-                self.span.end,
-                false,
-            );
+        if let Some(expression) = declaration.as_expression() {
+            let content_end = right_edge_leaf_end(&expression, f);
             write!(f, FormatContentWithSemicolon::new(&declaration, content_end, self.span.end));
         } else {
             write!(f, declaration);
@@ -149,9 +140,16 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportDefaultDeclaration<'a>> {
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportAllDeclaration<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         let prefix = format_with(|f| {
-            write!(f, ["export", space(), self.export_kind(), "*", space()]);
+            write!(f, ["export", space(), self.export_kind()]);
+            if self.exported.is_some() {
+                // Before the `*`, not the name
+                let comments =
+                    f.context().comments().comments_before_character(self.span.start, b'*');
+                write!(f, FormatLeadingComments::Comments(comments));
+            }
+            write!(f, ["*", space()]);
             if let Some(name) = &self.exported() {
-                write!(f, ["as", space(), name, space()]);
+                write!(f, ["as", space(), FormatBeforeOpener(name, b'f'), space()]);
             }
             write!(f, ["from", space()]);
         });
@@ -209,11 +207,13 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Export
         f.join_with(soft_line_break_or_space()).entries(
             FormatSeparatedIter::new(self.iter(), ",")
                 .with_trailing_separator(trailing_separator)
-                .map(|specifier| {
+                .enumerate()
+                .map(|(index, specifier)| {
                     format_with(move |f| {
-                        // Should add empty line before the specifier if there are comments before it.
+                        // Keep the empty line before the comments of a specifier, except the first one's.
                         let specifier_span = specifier.span();
-                        if f.context().comments().has_comment_before(specifier_span.start)
+                        if index > 0
+                            && f.context().comments().has_comment_before(specifier_span.start)
                             && f.lines_before(specifier_span) > 1
                         {
                             write!(f, [empty_line()]);
@@ -242,7 +242,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ExportSpecifier<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSExportAssignment<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        write!(f, ["export = ", self.expression(), OptionalSemicolon]);
+        write!(f, ["export =", space(), self.expression(), OptionalSemicolon]);
     }
 }
 

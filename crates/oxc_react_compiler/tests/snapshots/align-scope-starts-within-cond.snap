@@ -5,9 +5,9 @@ input_file: crates/oxc_react_compiler/fixtures/align-scope-starts-within-cond.ts
 import { c as _c } from "react/compiler-runtime";
 import { mutate } from "shared-runtime";
 /**
-* Similar fixture to `align-scopes-nested-block-structure`, but
-* a simpler case.
-*/
+ * Similar fixture to `align-scopes-nested-block-structure`, but
+ * a simpler case.
+ */
 function useFoo(cond) {
 	const $ = _c(3);
 	let s;

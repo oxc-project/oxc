@@ -1,0 +1,30 @@
+---
+source: crates/oxc_formatter_yaml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+# The `,` in the inner mapping does not end the outer pair
+- [a: {b: 1, c: 2}]
+- [a: {b, c}, d]
+- [a: {b: [c, d: e], f}, g: h]
+- {a: [b: {c, d}]}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+# The `,` in the inner mapping does not end the outer pair
+- [a: { b: 1, c: 2 }]
+- [a: { b, c }, d]
+- [a: { b: [c, d: e], f }, g: h]
+- { a: [b: { c, d }] }
+
+-------------------
+{ printWidth: 100 }
+-------------------
+# The `,` in the inner mapping does not end the outer pair
+- [a: { b: 1, c: 2 }]
+- [a: { b, c }, d]
+- [a: { b: [c, d: e], f }, g: h]
+- { a: [b: { c, d }] }
+
+===================== End =====================

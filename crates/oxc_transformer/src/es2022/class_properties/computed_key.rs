@@ -6,6 +6,7 @@ use oxc_ast::ast::*;
 
 use crate::common::computed_key::{create_computed_key_temp_var, key_needs_temp_var};
 use crate::context::TraverseCtx;
+use crate::utils::class_binding::rebind_references_moved_out_of_class;
 
 use super::ClassProperties;
 
@@ -70,6 +71,9 @@ impl<'a> ClassProperties<'a> {
             }
             ident
         } else {
+            if is_static && let Some(class_name) = &self.current_class().bindings.name {
+                rebind_references_moved_out_of_class(&original_key, class_name, ctx);
+            }
             original_key
         }
     }
