@@ -1520,6 +1520,108 @@ fn test_eslint() {
             None,
             Some(PathBuf::from("baz.d.mts")),
         ), // { "globals": { "foo5": false, }, }
+        (
+            "const x = new Promise(x => x)",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const a = new Foo(function(a) { return a; })",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const [a = new Foo(a => true)] = dummy",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const { a = new Foo(a => true) } = dummy",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "function func(a = new Foo(a => true)) {}",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "for (const a in new Foo(a => true)) {}",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "for (const a of new Foo(a => true)) {}",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const { a = 1 } = new Foo(a => {})",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "var y = bar || new Foo(y => y);",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "var z = bar(new Foo(z => z));",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "var z = new Bar(new Foo(z => z));",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const x = new Promise((x => x, resolve => resolve()))",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "() => { const y = new Foo(y => y); }",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "foo(() => { const y = new Bar(y => y); })",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const x = new (function(x) {})()",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const x = new function(x) {}",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const x = new Promise<number>(x => x(1));",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -2313,6 +2415,49 @@ fn test_eslint() {
                         }
                     ",
             None,
+            None,
+            None,
+        ),
+        ("const x = new Promise(x => x);", None, None, None),
+        (
+            "function a() {}\nnew Foo(a => {});",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const x = () => { new Foo(x => x); }",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const foo = () => { let x; new Bar(x => x); }",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "new Foo(() => { const x = x => x; });",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "new function() { const x = x => x; };",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const foo = (x) => { new Bar(x => {}) }",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
+            None,
+            None,
+        ),
+        (
+            "const x = new Foo(() => { return { bar(x) {} }; });",
+            Some(serde_json::json!([{ "ignoreOnInitialization": true }])),
             None,
             None,
         ),
