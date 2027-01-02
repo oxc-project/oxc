@@ -1,0 +1,339 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): Needs to begin with a capital letter and end with an end mark.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * Foo)
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * тест.
+   ·            ───────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): Needs to begin with a capital letter and end with an end mark.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * тест.
+   ·            ───────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * Abc.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): Needs to begin with a Cyrillic capital letter and end with a period.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * Abc.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * Foo
+   ·            ─────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @param foo foo.
+   ·              ──────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @template Abc, Def foo.
+   ·              ─────────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @prop foo foo.
+   ·              ─────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @summary foo.
+   ·              ────────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @author
+   ·              ───────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @x-tag
+   ·              ──────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @description foo foo.
+   ·              ────────────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @param foo foo.
+   ·              ──────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): Needs to begin with a capital letter and end with a period.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @param foo foo.
+   ·              ──────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @param foo foo.
+   ·              ──────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @param foo bar
+   ·              ──────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * {@see Foo.bar} buz
+   ·            ────────────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @returns {number} foo
+   ·              ────────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @returns foo.
+   ·              ────────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * lorem ipsum dolor sit amet, consectetur adipiscing elit. pellentesque elit diam,
+   ·            ──────────────────────────────────────────────────────────────────────────────────
+ 4 │            * iaculis eu dignissim sed, ultrices sed nisi. nulla at ligula auctor, consectetur neque sed,
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @arg {number} foo - Foo
+   ·              ────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @argument {number} foo - Foo
+   ·              ─────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @return {number} foo
+   ·              ───────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:5:14]
+ 4 │            *
+ 5 │            * @return {number} bar
+   ·              ───────
+ 6 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param notRet
+   ·              ──────
+ 4 │            * @returns Тест.
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @description notRet
+   ·              ────────────
+ 4 │            * @returns Тест.
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:4:10]
+ 3 │         /**
+ 4 │          * Abc
+   ·          ─────
+ 5 │          */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * foo.
+   ·            ──────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:4:14]
+ 3 │             /**
+ 4 │              * Bad description
+   ·              ─────────────────
+ 5 │              */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │         /**
+ 3 │          * @param foo Foo bar
+   ·            ──────
+ 4 │          */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:10]
+ 2 │         /**
+ 3 │          * Foo bar
+   ·          ─────────
+ 4 │          */
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:12]
+ 2 │           /**
+ 3 │            * Description with extra new line
+   ·            ─────────────────────────────────
+ 4 │            *
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:11]
+ 2 │          /**
+ 3 │           *
+   ·           ─
+ 4 │           * This function does lots of things.
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description does not satisfy the regex pattern.
+   ╭─[match_description.tsx:3:10]
+ 2 │         /**
+ 3 │          *
+   ·          ─
+ 4 │          * @param
+   ╰────
+
+  ⚠ jsdoc(match-description): JSDoc description must not be empty.
+   ╭─[match_description.tsx:3:14]
+ 2 │           /**
+ 3 │            * @copyright
+   ·              ──────────
+ 4 │            */
+   ╰────
