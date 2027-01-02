@@ -40,7 +40,10 @@ working directory:
       "augmentsExtendsReplacesDocs": false,
       "implementsReplacesDocs": false,
       "exemptDestructuredRootsFromChecks": false,
-      "tagNamePreference": {}
+      "tagNamePreference": {},
+      "minLines": 0,
+      "maxLines": 1,
+      "skipInvokedExpressionsForCommentFinding": false
     },
     "vitest": {
       "typecheck": false
