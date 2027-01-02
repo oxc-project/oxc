@@ -1,54 +1,10 @@
-use javascript_globals::GLOBALS_BUILTIN;
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{Expression, IdentifierReference, Statement};
-use oxc_ecmascript::{
-    GlobalContext,
-    side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext},
-};
-use oxc_minifier::PropertyReadSideEffects;
+use oxc_ast::ast::Statement;
+use oxc_ecmascript::side_effects::MayHaveSideEffects;
 use oxc_parser::Source;
 use oxc_span::SourceType;
-use rustc_hash::FxHashSet;
 
-struct Ctx {
-    global_variable_names: FxHashSet<&'static str>,
-}
-
-impl Default for Ctx {
-    fn default() -> Self {
-        Self {
-            global_variable_names: GLOBALS_BUILTIN
-                .keys()
-                .copied()
-                .chain(["arguments", "URL"])
-                .collect::<FxHashSet<_>>(),
-        }
-    }
-}
-
-impl<'a> GlobalContext<'a> for Ctx {
-    fn is_global_reference(&self, ident: &IdentifierReference<'a>) -> bool {
-        self.global_variable_names.contains(ident.name.as_str())
-    }
-}
-
-impl MayHaveSideEffectsContext<'_> for Ctx {
-    fn annotations(&self) -> bool {
-        true
-    }
-
-    fn manual_pure_functions(&self, _callee: &Expression) -> bool {
-        false
-    }
-
-    fn property_read_side_effects(&self) -> PropertyReadSideEffects {
-        PropertyReadSideEffects::All
-    }
-
-    fn unknown_global_side_effects(&self) -> bool {
-        true
-    }
-}
+use super::may_have_side_effects::Ctx;
 
 #[track_caller]
 fn test(source_text: &str, expected: bool) {

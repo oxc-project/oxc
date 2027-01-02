@@ -1,80 +1,38 @@
-use std::iter;
-
 use javascript_globals::GLOBALS_BUILTIN;
-
-use rustc_hash::FxHashSet;
-
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{IdentifierReference, Statement};
-use oxc_ecmascript::{GlobalContext, constant_evaluation::IsLiteralValue};
-use oxc_parser::Source;
-use oxc_span::SourceType;
+use oxc_ast::ast::IdentifierReference;
+use oxc_ecmascript::{
+    GlobalContext, WithoutGlobalReferenceInformation, constant_evaluation::IsLiteralValue,
+};
 
-struct Ctx {
-    global_variable_names: FxHashSet<&'static str>,
-}
+struct Builtins;
 
-impl Default for Ctx {
-    fn default() -> Self {
-        Self {
-            global_variable_names: GLOBALS_BUILTIN
-                .keys()
-                .copied()
-                .chain(iter::once("arguments"))
-                .collect::<FxHashSet<_>>(),
-        }
-    }
-}
-
-impl<'a> GlobalContext<'a> for Ctx {
+impl<'a> GlobalContext<'a> for Builtins {
     fn is_global_reference(&self, ident: &IdentifierReference<'a>) -> bool {
-        self.global_variable_names.contains(ident.name.as_str())
+        ident.name == "arguments" || GLOBALS_BUILTIN.contains_key(ident.name.as_str())
     }
 }
 
 #[track_caller]
 fn test(source_text: &str, expected: bool) {
-    let ctx = Ctx::default();
-    test_with_ctx(source_text, &ctx, expected);
+    check(source_text, false, &Builtins, expected);
 }
 
 #[track_caller]
 fn test_include_functions(source_text: &str, expected: bool) {
-    let ctx = Ctx::default();
-    test_with_ctx_and_functions_option(source_text, true, &ctx, expected);
+    check(source_text, true, &Builtins, expected);
 }
 
 #[track_caller]
-fn test_with_global_variables(
-    source_text: &str,
-    global_variable_names: &[&'static str],
-    expected: bool,
-) {
-    let ctx = Ctx { global_variable_names: global_variable_names.iter().copied().collect() };
-    test_with_ctx(source_text, &ctx, expected);
-}
-
-#[track_caller]
-fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
-    test_with_ctx_and_functions_option(source_text, false, ctx, expected);
-}
-
-#[track_caller]
-fn test_with_ctx_and_functions_option(
+fn check(
     source_text: &str,
     include_functions: bool,
-    ctx: &Ctx,
+    ctx: &impl for<'a> GlobalContext<'a>,
     expected: bool,
 ) {
     let allocator = Allocator::default();
-    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
-    assert!(!ret.fatal_error, "{source_text}");
-    assert!(ret.diagnostics.is_empty(), "{source_text}");
-
-    let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
-        panic!("should have a expression statement body: {source_text}");
-    };
-    assert_eq!(stmt.expression.is_literal_value(include_functions, ctx), expected, "{source_text}");
+    let expression = super::parse_expression(&allocator, source_text);
+    assert_eq!(expression.is_literal_value(include_functions, ctx), expected, "{source_text}");
 }
 
 #[test]
@@ -82,7 +40,7 @@ fn test_identifier_reference() {
     test("NaN", true);
     test("undefined", true);
     test("Infinity", true);
-    test_with_global_variables("NaN", &[], false);
+    check("NaN", false, &WithoutGlobalReferenceInformation, false);
 }
 
 #[test]
