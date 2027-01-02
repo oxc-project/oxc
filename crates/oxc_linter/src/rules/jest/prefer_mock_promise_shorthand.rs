@@ -89,6 +89,9 @@ fn test() {
         ),
         ("aVariable.mockImplementation(() => Promise.all([1, 2, 3]));", None),
         ("aVariable.mockReturnValue(Promise.all([1, 2, 3]));", None),
+        ("let value = 1; aVariable.mockImplementation(() => Promise.resolve(value))", None),
+        ("let count = 0; aVariable.mockImplementation(() => Promise.resolve(count += 1))", None),
+        ("aVariable.mockImplementation(function() { return Promise.resolve(this.data); })", None),
     ];
 
     let fail = vec![
@@ -151,6 +154,8 @@ fn test() {
             "jest.spyOn(fs, \"readFile\").mockReturnValue(Promise.reject(new Error(\"oh noes!\")))",
             None,
         ),
+        ("aVariable.mockImplementation(() => Promise.resolve(Response.json({})))", None),
+        ("aVariable.mockImplementation(() => Promise.reject(new Error('oh noes!')))", None),
     ];
 
     let fix = vec![
@@ -272,6 +277,21 @@ fn test() {
         //     "jest.spyOn(fs, \"readFile\").mockRejectedValue(new Error(\"oh noes!\"))",
         //     None,
         // ),
+        (
+            "aVariable.mockImplementationOnce(() => Promise.resolve(Response.json({})))",
+            "aVariable.mockResolvedValueOnce(Response.json({}))",
+            None,
+        ),
+        (
+            "aVariable.mockReturnValue(Promise.resolve(Response.json({})))",
+            "aVariable.mockResolvedValue(Response.json({}))",
+            None,
+        ),
+        (
+            "const value = 1; aVariable.mockImplementation(() => Promise.resolve(value))",
+            "const value = 1; aVariable.mockResolvedValue(value)",
+            None,
+        ),
     ];
 
     Tester::new(PreferMockPromiseShorthand::NAME, PreferMockPromiseShorthand::PLUGIN, pass, fail)
