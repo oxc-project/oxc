@@ -1,0 +1,311 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:43]
+ 1 │ 
+ 2 │                     Vue.component('name', {})
+   ·                                           ──
+ 3 │                     Vue.component('name', {})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:43]
+ 2 │                     Vue.component('name', {})
+ 3 │                     Vue.component('name', {})
+   ·                                           ──
+ 4 │                   
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:47]
+ 1 │     
+ 2 │ ╭─▶                     Vue.component('TodoList', {
+ 3 │ │                         // ...
+ 4 │ ╰─▶                     })
+ 5 │                 
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:6:47]
+ 5 │                 
+ 6 │ ╭─▶                     Vue.component('TodoItem', {
+ 7 │ │                         // ...
+ 8 │ ╰─▶                     })
+ 9 │                         export default {}
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:43]
+ 1 │ <script>
+ 2 │                     Vue.component('name', {})
+   ·                                           ──
+ 3 │                     export default {}
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:36]
+ 2 │                     Vue.component('name', {})
+ 3 │                     export default {}
+   ·                                    ──
+ 4 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:35]
+ 2 │                     import { component } from 'vue'
+ 3 │                     component('', {})
+   ·                                   ──
+ 4 │                     component('', {})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:35]
+ 3 │                     component('', {})
+ 4 │                     component('', {})
+   ·                                   ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:35]
+ 2 │                     const { component } = Vue
+ 3 │                     component('', {})
+   ·                                   ──
+ 4 │                     component('', {})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:35]
+ 3 │                     component('', {})
+ 4 │                     component('', {})
+   ·                                   ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:35]
+ 2 │                     import { component } from '@vue/composition-api'
+ 3 │                     component('', {})
+   ·                                   ──
+ 4 │                     component('', {})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:35]
+ 3 │                     component('', {})
+ 4 │                     component('', {})
+   ·                                   ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:31]
+ 2 │                     import { createApp } from 'vue'
+ 3 │                     createApp({})
+   ·                               ──
+ 4 │                     createApp({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:31]
+ 3 │                     createApp({})
+ 4 │                     createApp({})
+   ·                               ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:31]
+ 2 │                     import { createApp } from '@vue/composition-api'
+ 3 │                     createApp({})
+   ·                               ──
+ 4 │                     createApp({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:31]
+ 3 │                     createApp({})
+ 4 │                     createApp({})
+   ·                               ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:31]
+ 2 │                     const { createApp } = Vue
+ 3 │                     createApp({})
+   ·                               ──
+ 4 │                     createApp({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:31]
+ 3 │                     createApp({})
+ 4 │                     createApp({})
+   ·                               ──
+ 5 │                   
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:31]
+ 2 │                     const createApp = Vue.createApp
+ 3 │                     createApp({})
+   ·                               ──
+ 4 │                     createApp({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:31]
+ 3 │                     createApp({})
+ 4 │                     createApp({})
+   ·                               ──
+ 5 │                   
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:37]
+ 2 │                     import { defineComponent } from 'vue'
+ 3 │                     defineComponent({})
+   ·                                     ──
+ 4 │                     defineComponent({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:37]
+ 3 │                     defineComponent({})
+ 4 │                     defineComponent({})
+   ·                                     ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:41]
+ 2 │                     import { defineComponent } from '@vue/composition-api'
+ 3 │                     defineComponent('', {})
+   ·                                         ──
+ 4 │                     defineComponent('', {})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:41]
+ 3 │                     defineComponent('', {})
+ 4 │                     defineComponent('', {})
+   ·                                         ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:37]
+ 1 │ <script>
+ 2 │                     defineComponent({})
+   ·                                     ──
+ 3 │                     defineComponent({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:37]
+ 2 │                     defineComponent({})
+ 3 │                     defineComponent({})
+   ·                                     ──
+ 4 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:37]
+ 2 │                     const { defineComponent } = require('vue')
+ 3 │                     defineComponent({})
+   ·                                     ──
+ 4 │                     defineComponent({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:4:37]
+ 3 │                     defineComponent({})
+ 4 │                     defineComponent({})
+   ·                                     ──
+ 5 │                   </script>
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:40]
+ 1 │ 
+ 2 │                     app.component('a', {})
+   ·                                        ──
+ 3 │                     app.component('b', {})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:40]
+ 2 │                     app.component('a', {})
+ 3 │                     app.component('b', {})
+   ·                                        ──
+ 4 │                   
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:32]
+ 1 │ 
+ 2 │                     Vue.extend({})
+   ·                                ──
+ 3 │                     Vue.extend({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:32]
+ 2 │                     Vue.extend({})
+ 3 │                     Vue.extend({})
+   ·                                ──
+ 4 │                   
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:2:41]
+ 1 │ 
+ 2 │                     defineNuxtComponent({})
+   ·                                         ──
+ 3 │                     defineNuxtComponent({})
+   ╰────
+  help: Move each component into its own file.
+
+  ⚠ vue(one-component-per-file): There is more than one component in this file.
+   ╭─[one_component_per_file.tsx:3:41]
+ 2 │                     defineNuxtComponent({})
+ 3 │                     defineNuxtComponent({})
+   ·                                         ──
+ 4 │                   
+   ╰────
+  help: Move each component into its own file.
