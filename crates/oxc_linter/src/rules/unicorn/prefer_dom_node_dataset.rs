@@ -65,7 +65,7 @@ declare_oxc_lint!(
     unicorn,
     pedantic,
     recommended,
-    conditional_fix,
+    conditional_fix_or_suggestion,
     version = "0.0.18",
     short_description = "Use `.dataset` on DOM elements over `getAttribute(…)`, `.setAttribute(…)`, `.removeAttribute(…)` and `.hasAttribute(…)`.",
 );
@@ -164,7 +164,10 @@ impl Rule for PreferDomNodeDataset {
                 });
             }
             AttributeMethod::Get => {
-                ctx.diagnostic_with_fix(get(span), |fixer| {
+                // `element.dataset.foo` is `undefined` for a missing attribute, while
+                // `element.getAttribute('data-foo')` returns `null`, so the rewrite can
+                // change behavior and is only a suggestion.
+                ctx.diagnostic_with_suggestion(get(span), |fixer| {
                     if call_expr.optional {
                         return fixer.noop();
                     }
@@ -348,7 +351,10 @@ fn fix_to_has_own(
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::{
+        fixer::FixKind,
+        tester::{ExpectFixTestCase, Tester},
+    };
 
     let pass = vec![
         "element.dataset.unicorn = '🦄';",
@@ -629,6 +635,15 @@ fn test() {
         (r#"(await promise).getAttribute("data-foo")"#, r"(await promise).dataset.foo"),
         (r#"el.setAttribute("data-\uD800", "x");"#, r#"el.setAttribute("data-\uD800", "x");"#),
     ];
+
+    let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(ExpectFixTestCase::from).collect();
+
+    // `getAttribute()` returns `null` for a missing attribute, while `dataset` returns
+    // `undefined`, so `--fix` must not rewrite it; only `--fix-suggestions` may.
+    let source = r#"el.getAttribute("data-theme") === null"#;
+    let suggestion = "el.dataset.theme === null";
+    fix.push((source, source, None, FixKind::Fix).into());
+    fix.push((source, suggestion, None, FixKind::Suggestion).into());
 
     Tester::new(PreferDomNodeDataset::NAME, PreferDomNodeDataset::PLUGIN, pass, fail)
         .expect_fix(fix)
