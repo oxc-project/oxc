@@ -100,12 +100,11 @@ pub struct ManglerReturn {
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// use oxc_codegen::Codegen;
+/// ```
 /// use oxc_parser::Source;
 /// use oxc_allocator::Allocator;
 /// use oxc_span::SourceType;
-/// use oxc_mangler::{MangleOptions, Mangler, ManglerReturn};
+/// use oxc_mangler::{MangleOptions, Mangler};
 ///
 /// let source_text = "const result = 1 + 2;";
 ///
@@ -115,7 +114,7 @@ pub struct ManglerReturn {
 /// assert!(parsed.diagnostics.is_empty());
 /// let program = parsed.program;
 ///
-/// let ManglerReturn { scoping, class_private_mappings } = Mangler::new()
+/// let result = Mangler::new()
 ///     .with_options(MangleOptions {
 ///         top_level: Some(true),
 ///         debug: true,
@@ -123,13 +122,11 @@ pub struct ManglerReturn {
 ///     })
 ///     .build(&program);
 ///
-/// let js = Codegen::new()
-///     .with_scoping(Some(scoping))
-///     .with_private_member_mappings(Some(class_private_mappings))
-///     .build(&program);
-/// // this will be `const a = 1 + 2;` if debug = false
-/// assert_eq!(js.code, "const slot_0 = 1 + 2;\n");
+/// assert!(result.scoping.symbol_names().eq(["slot_0"]));
 /// ```
+///
+/// To print the mangled program, pass `result.scoping` and `result.class_private_mappings`
+/// to `oxc_codegen::Codegen` using `with_scoping` and `with_private_member_mappings`.
 ///
 /// ## Implementation
 ///
