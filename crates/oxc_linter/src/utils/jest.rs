@@ -19,7 +19,7 @@ pub use crate::utils::jest::parse_jest_fn::{
     MemberExpressionElement, ParsedExpectFnCall, ParsedGeneralJestFnCall,
     ParsedJestFnCall as ParsedJestFnCallNew, parse_jest_fn_call, validate_expect_type_of_call,
 };
-use crate::{LintContext, ast_util::get_symbol_id_of_variable};
+use crate::{LintContext, ast_util::get_symbol_id_of_variable, utils::is_vitest_import_source};
 pub use padding::{PaddingConfig, PaddingStatement, check_padding};
 
 mod padding;
@@ -209,10 +209,8 @@ impl<'a, 'b> PossibleJestNode<'a, 'b> {
             else {
                 return None;
             };
-            if !matches!(
-                import_decl.source.value.as_str(),
-                Some("@jest/globals" | "vitest" | "vite-plus/test" | "@effect/vitest")
-            ) {
+            let source = import_decl.source.value.as_str()?;
+            if !is_test_framework_import_source(source, jest_global_package(ctx)) {
                 return None;
             }
             find_original_name(import_decl, ident.name.as_str())
@@ -257,12 +255,16 @@ pub fn iter_possible_jest_call_node_with_wrappers<'a, 'c>(
     //     expect(1 + 2).toEqual(3);
     // });
     // ```
-    let reference_id_with_original_list =
-        collect_ids_referenced_to_import(semantic, ctx.frameworks().is_vitest()).chain(
-            collect_ids_referenced_to_global(semantic)
-                // set the original of global test function to None
-                .map(|id| (id, None)),
-        );
+    let reference_id_with_original_list = collect_ids_referenced_to_import(
+        semantic,
+        jest_global_package(ctx),
+        ctx.frameworks().is_vitest(),
+    )
+    .chain(
+        collect_ids_referenced_to_global(semantic)
+            // set the original of global test function to None
+            .map(|id| (id, None)),
+    );
 
     // get the longest valid chain of Jest Call Expression
     reference_id_with_original_list.flat_map(move |(reference_id, original)| {
@@ -314,6 +316,7 @@ pub fn type_assertion_wrapper_expression(kind: AstKind<'_>) -> Option<&Expressio
 
 fn collect_ids_referenced_to_import<'a, 'c>(
     semantic: &'c Semantic<'a>,
+    global_package: &'c str,
     resolve_extended: bool,
 ) -> impl Iterator<Item = (ReferenceId, Option<&'a str>)> + 'c {
     semantic
@@ -330,10 +333,8 @@ fn collect_ids_referenced_to_import<'a, 'c>(
                 };
                 let name = semantic.scoping().symbol_name(symbol_id);
 
-                if !matches!(
-                    import_decl.source.value.as_str(),
-                    Some("@jest/globals" | "vitest" | "vite-plus/test" | "@effect/vitest")
-                ) {
+                let source = import_decl.source.value.as_str()?;
+                if !is_test_framework_import_source(source, global_package) {
                     return None;
                 }
                 find_original_name(import_decl, name)
@@ -388,6 +389,22 @@ fn resolve_extended_vitest_test<'a>(
         }
     }
     None
+}
+
+/// The package that Jest globals are imported from, for the rule being run.
+///
+/// Rules of the `vitest` plugin always use `@jest/globals`.
+fn jest_global_package<'c>(ctx: &'c LintContext) -> &'c str {
+    if ctx.plugin_name() == "vitest" {
+        "@jest/globals"
+    } else {
+        ctx.settings().jest.global_package()
+    }
+}
+
+/// Whether `source` is the Jest global package or a Vitest package.
+fn is_test_framework_import_source(source: &str, global_package: &str) -> bool {
+    source == global_package || is_vitest_import_source(source)
 }
 
 /// Find name in the Import Declaration, not use name because of lifetime not long enough.

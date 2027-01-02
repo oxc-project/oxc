@@ -336,3 +336,28 @@ fn test() {
         .with_jest_plugin(true)
         .test_and_snapshot();
 }
+
+#[test]
+fn test_global_package() {
+    use crate::tester::Tester;
+
+    let settings =
+        Some(serde_json::json!({ "settings": { "jest": { "globalPackage": "bun:test" } } }));
+
+    let pass = vec![(
+        "import { it as t } from '@jest/globals'; t('foo', () => {}); t('foo', () => {});",
+        None,
+        settings.clone(),
+    )];
+
+    let fail = vec![(
+        "import { it as t } from 'bun:test'; t('foo', () => {}); t('foo', () => {});",
+        None,
+        settings,
+    )];
+
+    Tester::new(NoIdenticalTitle::NAME, NoIdenticalTitle::PLUGIN, pass, fail)
+        .with_jest_plugin(true)
+        .with_snapshot_suffix("global_package")
+        .test_and_snapshot();
+}

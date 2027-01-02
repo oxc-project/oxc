@@ -1885,6 +1885,12 @@ mod test {
     }
 
     #[test]
+    fn test_jest_global_package() {
+        let args = &["-c", ".oxlintrc.json", "bun.js", "jest.js"];
+        Tester::new().with_cwd("fixtures/cli/jest_global_package".into()).test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_eslint_and_typescript_alias_rules() {
         let args_1 = &["-c", "oxlint-eslint.json", "test.js"];
         let args_2 = &["-c", "oxlint-typescript.json", "test.js"];

@@ -1,0 +1,21 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: -c .oxlintrc.json bun.js jest.js
+working directory: fixtures/cli/jest_global_package
+----------
+
+  x jest(no-disabled-tests): Disabled test
+   ,-[bun.js:3:1]
+ 2 | 
+ 3 | test.skip("foo", () => {});
+   : ^^^^^^^^^
+   `----
+  help: Remove the appending `.skip`
+
+Found 0 warnings and 1 error.
+Finished in <variable>ms on 2 files with 1 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------

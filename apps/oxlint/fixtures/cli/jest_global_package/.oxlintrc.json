@@ -1,0 +1,14 @@
+{
+  "plugins": ["jest"],
+  "categories": {
+    "correctness": "off"
+  },
+  "settings": {
+    "jest": {
+      "globalPackage": "bun:test"
+    }
+  },
+  "rules": {
+    "jest/no-disabled-tests": "error"
+  }
+}
