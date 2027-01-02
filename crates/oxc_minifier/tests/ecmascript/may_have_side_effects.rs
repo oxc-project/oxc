@@ -1,7 +1,5 @@
 use javascript_globals::GLOBALS_BUILTIN;
 
-use rustc_hash::FxHashSet;
-
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Expression, IdentifierReference, Statement};
 use oxc_compat::EngineTargets;
@@ -14,8 +12,8 @@ use oxc_ecmascript::{
 use oxc_parser::{ParseOptions, Source};
 use oxc_span::SourceType;
 
-struct Ctx {
-    global_variable_names: FxHashSet<&'static str>,
+pub(super) struct Ctx {
+    global_variable_names: Option<&'static [&'static str]>,
     annotation: bool,
     pure_function_names: Vec<String>,
     property_read_side_effects: PropertyReadSideEffects,
@@ -27,11 +25,7 @@ struct Ctx {
 impl Default for Ctx {
     fn default() -> Self {
         Self {
-            global_variable_names: GLOBALS_BUILTIN
-                .keys()
-                .copied()
-                .chain(["arguments", "URL"])
-                .collect::<FxHashSet<_>>(),
+            global_variable_names: None,
             annotation: true,
             pure_function_names: vec![],
             property_read_side_effects: PropertyReadSideEffects::All,
@@ -44,7 +38,11 @@ impl Default for Ctx {
 
 impl<'a> GlobalContext<'a> for Ctx {
     fn is_global_reference(&self, ident: &IdentifierReference<'a>) -> bool {
-        self.global_variable_names.contains(ident.name.as_str())
+        let name = ident.name.as_str();
+        match self.global_variable_names {
+            Some(names) => names.contains(&name),
+            None => matches!(name, "arguments" | "URL") || GLOBALS_BUILTIN.contains_key(name),
+        }
     }
 }
 
@@ -97,13 +95,10 @@ fn test_ts(source_text: &str, expected: bool) {
 #[track_caller]
 fn test_with_global_variables(
     source_text: &str,
-    global_variable_names: &[&'static str],
+    global_variable_names: &'static [&'static str],
     expected: bool,
 ) {
-    let ctx = Ctx {
-        global_variable_names: global_variable_names.iter().copied().collect(),
-        ..Default::default()
-    };
+    let ctx = Ctx { global_variable_names: Some(global_variable_names), ..Default::default() };
     test_with_ctx(source_text, &ctx, expected);
 }
 
@@ -175,13 +170,10 @@ fn test_assign_target(source_text: &str, expected: bool) {
 #[track_caller]
 fn test_assign_target_with_global_variables(
     source_text: &str,
-    global_variable_names: &[&'static str],
+    global_variable_names: &'static [&'static str],
     expected: bool,
 ) {
-    let ctx = Ctx {
-        global_variable_names: global_variable_names.iter().copied().collect(),
-        ..Default::default()
-    };
+    let ctx = Ctx { global_variable_names: Some(global_variable_names), ..Default::default() };
     let allocator = Allocator::default();
     let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
@@ -1857,12 +1849,12 @@ fn test_property_read_side_effects_support() {
 fn test_unknown_global_side_effects_support() {
     let true_ctx = Ctx {
         unknown_global_side_effects: true,
-        global_variable_names: FxHashSet::from_iter(["foo"]),
+        global_variable_names: Some(&["foo"]),
         ..Default::default()
     };
     let false_ctx = Ctx {
         unknown_global_side_effects: false,
-        global_variable_names: FxHashSet::from_iter(["foo"]),
+        global_variable_names: Some(&["foo"]),
         ..Default::default()
     };
     test_with_ctx("foo", &true_ctx, true);
