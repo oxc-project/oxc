@@ -15,9 +15,10 @@ use super::{
         parts::Parts,
         text::NextWord,
     },
-    raw::{RawLine, RawLines, expression_lines, tag_lines},
+    js::{self, JsInMdx},
+    raw::{RawLine, RawLines},
     source::{line_content_start, line_start},
-    tag::{name, one_line_tag, prints_as_written},
+    tag::{self, name, one_line_tag, prints_as_written},
 };
 
 pub fn collect_element<'a>(
@@ -28,7 +29,7 @@ pub fn collect_element<'a>(
     push_tag(parts, |parts| {
         if prints_as_written(&element.opening) {
             let anchor = line_content_start(element.span.start, f);
-            push_raw_lines(tag_lines(&element.opening, anchor, f), parts);
+            push_raw_lines(tag::raw_lines(&element.opening, anchor, f), parts);
         } else {
             parts.push_str(one_line_tag(&element.opening, f));
         }
@@ -52,10 +53,10 @@ pub fn collect_expression<'a>(
 ) {
     push_tag(parts, |parts| {
         if expression.pieces.len() == 1 {
-            parts.push_str(f.context().slice(expression.span));
+            parts.push_str(js::one_line(expression, JsInMdx::Child, f));
         } else {
             let anchor = line_content_start(expression.span.start, f);
-            push_raw_lines(expression_lines(expression, anchor, f), parts);
+            push_raw_lines(js::raw_lines(expression, anchor, f), parts);
         }
     });
 }

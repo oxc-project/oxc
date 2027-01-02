@@ -23,5 +23,5 @@ pub use crate::{
     context::MarkdownFormatContext,
     format::{ParsedMarkdown, format, format_to_ir, format_with_session, parse_for_format},
     options::{MarkdownFormatOptions, MarkdownVariant, ProseWrap, QuoteStyle},
-    print::XxxInMarkdownCodeBlock,
+    print::{JsInMdx, XxxInMarkdownCodeBlock},
 };
