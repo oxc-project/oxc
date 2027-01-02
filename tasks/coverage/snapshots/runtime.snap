@@ -2,7 +2,7 @@ commit: 3bdf15a6
 
 runtime Summary:
 AST Parsed     : 18425/18425 (100.00%)
-Positive Passed: 17479/18425 (94.87%)
+Positive Passed: 17475/18425 (94.84%)
 codegen Error: tasks/coverage/test262/test/language/eval-code/direct/var-env-func-init-global-update-configurable.js
 Test262Error: f descriptor should be enumerable; f descriptor should be writable
 
@@ -2256,6 +2256,9 @@ Test262Error: Expected true but got false
 minify Error: tasks/coverage/test262/test/language/statements/const/function-local-use-before-initialization-in-prior-statement.js
 Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all
 
+minify Error: tasks/coverage/test262/test/language/statements/const/global-use-before-initialization-in-prior-statement.js
+Expected ReferenceError, but no exception was thrown
+
 minify Error: tasks/coverage/test262/test/language/statements/for/dstr/const-ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
 
@@ -2831,6 +2834,15 @@ Test262Error: Expected true but got false
 
 minify Error: tasks/coverage/test262/test/language/statements/let/function-local-use-before-initialization-in-prior-statement.js
 Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all
+
+minify Error: tasks/coverage/test262/test/language/statements/let/global-use-before-initialization-in-prior-statement.js
+Expected ReferenceError, but no exception was thrown
+
+transform Error: tasks/coverage/test262/test/language/statements/switch/scope-lex-async-function.js
+Expected ReferenceError, but no exception was thrown
+
+transform Error: tasks/coverage/test262/test/language/statements/switch/scope-lex-async-generator.js
+Expected ReferenceError, but no exception was thrown
 
 minify Error: tasks/coverage/test262/test/language/statements/try/dstr/ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false

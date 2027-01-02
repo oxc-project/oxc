@@ -372,18 +372,25 @@ fn run_test_code(
         import_dir,
     };
 
-    match send(port, &request) {
-        Ok(output) => {
-            // A passing test produces no output. A runtime-phase negative test passes
-            // when it throws the expected error type.
-            let passed = output.is_empty()
-                || file.meta.negative.as_ref().is_some_and(|negative| {
-                    negative.phase.is_runtime() && output.starts_with(&*negative.error_type)
-                });
-            if passed { TestResult::Passed } else { TestResult::GenericError(case, output) }
+    let output = match send(port, &request) {
+        Ok(output) => output,
+        Err(error) => return TestResult::GenericError(case, error),
+    };
+    if let Some(negative) = file.meta.negative.as_ref().filter(|n| n.phase.is_runtime()) {
+        let expected = &negative.error_type;
+        if output.is_empty() {
+            return TestResult::GenericError(
+                case,
+                format!("Expected {expected}, but no exception was thrown"),
+            );
         }
-        Err(error) => TestResult::GenericError(case, error),
+        let actual = output.split_once(':').map_or(output.as_str(), |(name, _)| name);
+        if actual == expected.as_ref() {
+            return TestResult::Passed;
+        }
+        return TestResult::GenericError(case, format!("Expected {expected}, got {output}"));
     }
+    if output.is_empty() { TestResult::Passed } else { TestResult::GenericError(case, output) }
 }
 
 /// Produce the executable code for a single variant.
@@ -517,6 +524,33 @@ mod tests {
             path: format!("test262/test/{path}.js").into(),
             code: "class C {}".into(),
             meta: parse_meta("/*---\nfeatures: [decorators]\n---*/"),
+        }
+    }
+
+    #[test]
+    fn runtime_negative_requires_the_expected_exception() {
+        let file = Test262File {
+            path: "test262/test/language/example.js".into(),
+            code: "throw new TypeError();".into(),
+            meta: parse_meta("/*---\nnegative:\n  phase: runtime\n  type: TypeError\n---*/"),
+        };
+        for (output, passed) in [
+            ("TypeError", true),
+            ("TypeError: message", true),
+            ("", false),
+            ("TypeErrorSubclass: message", false),
+            ("ReferenceError: message", false),
+        ] {
+            let result =
+                run_test_code(
+                    &file,
+                    "codegen",
+                    file.code.clone(),
+                    "",
+                    0,
+                    &|_, _| Ok(output.into()),
+                );
+            assert_eq!(result == TestResult::Passed, passed, "{output:?}: {result:?}");
         }
     }
 
