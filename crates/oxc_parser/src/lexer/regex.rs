@@ -130,7 +130,7 @@ impl<C: Config> Lexer<'_, C> {
                     _ => {
                         let line_break_len = if byte == 0xE2 {
                             // SAFETY: 0xE2 starts a three-byte UTF-8 character.
-                            let next2 = unsafe { pos.add(1).read2() };
+                            let next2: [u8; 2] = unsafe { pos.add(1).read_array() };
                             matches!(next2, [0x80, 0xA8 | 0xA9]).then_some(3)
                         } else {
                             Some(1)

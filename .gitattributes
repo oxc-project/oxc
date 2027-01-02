@@ -30,3 +30,6 @@ tasks/coverage/misc/pass/tagged-template-invalid-escape-cr.js -text whitespace=c
 tasks/coverage/misc/pass/tagged-template-invalid-escape-crlf.js -text whitespace=cr-at-eol
 tasks/coverage/misc/pass/regexp-constructor-line-endings.js -text whitespace=cr-at-eol
 tasks/coverage/misc/pass/comment-chunk-boundaries.js -text whitespace=cr-at-eol
+# NUL bytes would make git read these as binary
+tasks/coverage/misc/pass/nul-characters* diff
+tasks/coverage/misc/fail/nul-character* diff

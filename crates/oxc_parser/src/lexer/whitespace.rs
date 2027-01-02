@@ -3,7 +3,7 @@ use crate::config::LexerConfig as Config;
 use super::{
     Kind, Lexer, PendingToken, SourcePosition, Token, byte_handlers,
     identifier::is_identifier_start_ascii_byte,
-    search::{SafeByteMatchTable, byte_search, matches_any, prefix_len, safe_byte_match_table},
+    search::{SafeByteMatchTable, byte_search, matches_any, safe_byte_match_table, skip_while},
 };
 
 static NOT_REGULAR_WHITESPACE_TABLE: SafeByteMatchTable =
@@ -19,28 +19,33 @@ impl<'a, C: Config> Lexer<'a, C> {
         byte_search! {
             lexer: self,
             table: NOT_REGULAR_WHITESPACE_TABLE,
-            handle_eof: 0,
         };
 
         Kind::Skip
     }
 
-    /// Skip regular whitespace after a line break, returning the next byte or `None` at EOF.
-    pub(super) fn line_break_handler(&mut self) -> Option<u8> {
+    /// Skip regular whitespace after a line break, returning the next byte.
+    ///
+    /// At EOF, that is 0 (the first byte of padding after the source text).
+    /// Dispatching on it to its byte handler produces `Kind::Eof`.
+    pub(super) fn line_break_handler(&mut self) -> u8 {
         self.pending.set_is_on_new_line();
         self.trivia_builder.handle_newline(&mut self.pending);
 
         self.skip_line_whitespace(self.source.position())
     }
 
+    /// Skip indentation, and any further line breaks, returning the next byte.
+    /// At EOF, that is 0.
+    ///
+    /// Irregular line breaks and whitespace are not consumed.
     #[inline]
-    fn skip_line_whitespace(&mut self, start: SourcePosition<'a>) -> Option<u8> {
-        let bytes = self.source.str_from_pos_to_end(start).as_bytes();
-        let n = prefix_len(bytes, |b| matches_any(b, *b" \t\r\n"));
-        // SAFETY: Only ASCII whitespace was skipped, so the end of this prefix is
-        // in bounds and on a UTF-8 character boundary.
-        self.source.set_position(unsafe { start.add(n) });
-        bytes.get(n).copied()
+    fn skip_line_whitespace(&mut self, start: SourcePosition<'a>) -> u8 {
+        // SAFETY: A `SourcePosition` is in bounds of source text, or at its end, and on a UTF-8
+        // character boundary. The predicate does not match 0, or any non-ASCII byte.
+        let (end, byte) = unsafe { skip_while(start, |b| matches_any(b, *b" \t\r\n")) };
+        self.source.set_position(end);
+        byte
     }
 
     /// Read the next token, where the first trivia seen since the previous token is the line break
@@ -59,7 +64,9 @@ impl<'a, C: Config> Lexer<'a, C> {
         // SAFETY: Caller guarantees `pos` is the position of an ASCII byte
         let after_line_break = unsafe { pos.add(1) };
 
-        let byte = self.skip_line_whitespace(after_line_break).unwrap_or(b' ');
+        // At EOF, `byte` is 0, which does not start an identifier or a single-byte token,
+        // so EOF takes the general path below
+        let byte = self.skip_line_whitespace(after_line_break);
         let pos = self.source.position();
 
         if is_identifier_start_ascii_byte(byte) {
@@ -77,8 +84,7 @@ impl<'a, C: Config> Lexer<'a, C> {
         }
 
         // Strings, comments, and everything else.
-        // SAFETY: `pos` is the current position of source. `byte` is the byte at `pos`,
-        // or a space if `pos` is the end of source.
+        // SAFETY: `pos` is the current position of source. `byte` is the byte at `pos`.
         unsafe { self.next_token_after_line_break(pos, byte) }
     }
 
@@ -91,7 +97,7 @@ impl<'a, C: Config> Lexer<'a, C> {
     ///
     /// # SAFETY
     /// * `pos` must be the current position of source.
-    /// * `byte` must be the byte at `pos`, or a space if `pos` is the end of source.
+    /// * `byte` must be the byte at `pos`. If `pos` is the end of source, that is 0.
     #[inline(never)]
     unsafe fn next_token_after_line_break(&mut self, pos: SourcePosition<'a>, byte: u8) -> Token {
         debug_assert_eq!(pos, self.source.position());
