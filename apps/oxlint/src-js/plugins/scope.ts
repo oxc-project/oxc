@@ -4,7 +4,7 @@
 
 import { analyze, Variable as TSVariable } from "@typescript-eslint/scope-manager";
 import { ecmaFeaturesOverride } from "./context.ts";
-import { ast, initAst } from "./source_code.ts";
+import { ast, ensureFullAst } from "./source_code.ts";
 import { globals, envs, initGlobals } from "./globals.ts";
 import { ENVS } from "../generated/envs.ts";
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
@@ -115,7 +115,7 @@ const analyzeOptions: AnalyzeOptions = {
  * Initialize TS-ESLint `ScopeManager` for current file.
  */
 function initTsScopeManager() {
-  if (ast === null) initAst();
+  ensureFullAst();
   debugAssertIsNonNull(ast);
 
   const { sourceType } = ast;
@@ -420,7 +420,7 @@ export function getScope(node: ESTree.Node): Scope {
 export function markVariableAsUsed(name: string, refNode?: ESTree.Node): boolean {
   // ref: https://github.com/eslint/eslint/blob/e7cda3bdf1bdd664e6033503a3315ad81736b200/lib/languages/js/source-code/source-code.js#L984-L1024
   if (refNode === undefined) {
-    if (ast === null) initAst();
+    ensureFullAst();
     debugAssertIsNonNull(ast);
     refNode = ast;
   }

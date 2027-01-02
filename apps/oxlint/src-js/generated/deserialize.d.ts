@@ -15,4 +15,18 @@ export declare function deserializeProgramOnly(
   sourceByteLen: number,
 ): Program;
 
+export declare function deserializeProgramShellOnly(
+  buffer: BufferWithArrays,
+  onNeedBody: (program: Program) => Program["body"],
+  onSetBody: (program: Program) => void,
+): Program;
+
+export declare function populateProgramBodyOnly(
+  program: Program,
+  buffer: BufferWithArrays,
+  sourceText: string,
+  sourceStartPosInput: number,
+  sourceByteLen: number,
+): Program["body"];
+
 export declare function resetBuffer(): void;

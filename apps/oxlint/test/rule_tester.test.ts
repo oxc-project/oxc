@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RuleTester } from "../src-js/package/rule_tester.ts";
-import { ast } from "../src-js/plugins/source_code.ts";
+import { ast, sourceText } from "../src-js/plugins/source_code.ts";
 
 import type { Rule } from "../src-js/plugins.ts";
 
@@ -4105,6 +4105,87 @@ describe("RuleTester", () => {
         ],
       });
       expect(runCases()).toEqual([null]);
+    });
+  });
+
+  describe("lazy Program.body deserialization", () => {
+    it("keeps `Program.body` lazy on `Program`-only rules until `body` is accessed and binds `this === undefined`", () => {
+      const events: string[] = [];
+
+      const shellOnlyRule: Rule = {
+        create(context) {
+          return {
+            Program(this: unknown, node) {
+              const desc = Object.getOwnPropertyDescriptor(node, "body");
+              events.push(
+                `enter:thisUndef=${this === undefined},hasGetter=${typeof desc?.get === "function"},sourceTextLazy=${sourceText === null}`,
+              );
+              events.push(`eqSourceCodeAst=${context.sourceCode.ast === node}`);
+              events.push(`comments=${node.comments.length},tokens=${node.tokens.length}`);
+              const descAfterTokens = Object.getOwnPropertyDescriptor(node, "body");
+              events.push(`stillLazy=${typeof descAfterTokens?.get === "function"}`);
+            },
+            "Program:exit"(this: unknown, node) {
+              const { body } = node;
+              const descAfterBody = Object.getOwnPropertyDescriptor(node, "body");
+              events.push(
+                `exit:thisUndef=${this === undefined},bodyLen=${body.length},firstParentEq=${body[0]?.parent === node},isValue=${typeof descAfterBody?.value === "object"}`,
+              );
+            },
+          };
+        },
+      };
+
+      const tester = new RuleTester();
+      tester.run("program-shell", shellOnlyRule, {
+        valid: ["'use strict';\n/* header */\nconst x = 1 + 2;\n"],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null]);
+      expect(events).toEqual([
+        "enter:thisUndef=true,hasGetter=true,sourceTextLazy=true",
+        "eqSourceCodeAst=true",
+        "comments=1,tokens=9",
+        "stillLazy=true",
+        "exit:thisUndef=true,bodyLen=2,firstParentEq=true,isValue=true",
+      ]);
+    });
+
+    it("preserves manual `node.body` overwrites across `ensureFullAst()` and rejects stale shell `body` access", () => {
+      let stashedShell: { body: unknown } | null = null;
+      let bodyLenAfterEnsureFullAst = -1;
+
+      const overwriteAndStashRule: Rule = {
+        create(context) {
+          return {
+            Program(node) {
+              if (context.sourceCode.text.startsWith("const first")) {
+                stashedShell = node;
+              } else {
+                const customBody: typeof node.body = [];
+                (node as { body: typeof node.body }).body = customBody;
+                // Trigger `ensureFullAst()` via `getNodeByRangeIndex`
+                context.sourceCode.getNodeByRangeIndex(0);
+                bodyLenAfterEnsureFullAst = node.body.length;
+              }
+            },
+          };
+        },
+      };
+
+      const tester = new RuleTester();
+      tester.run("program-shell-edge-cases", overwriteAndStashRule, {
+        valid: ["const first = 1;\n", "const second = 2;\n"],
+        invalid: [],
+      });
+
+      expect(runCases()).toEqual([null, null]);
+      expect(bodyLenAfterEnsureFullAst).toBe(0);
+      expect(stashedShell).not.toBeNull();
+      expect(() => stashedShell!.body).toThrow(
+        "Cannot access `Program.body` after linting of the file has completed",
+      );
     });
   });
 });

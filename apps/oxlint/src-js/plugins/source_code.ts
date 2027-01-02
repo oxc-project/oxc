@@ -12,7 +12,12 @@ import {
 
 // We use the deserializer which removes `ParenthesizedExpression`s from AST,
 // and with `range`, `loc`, and `parent` properties on AST nodes, to match ESLint
-import { deserializeProgramOnly, resetBuffer } from "../generated/deserialize.js";
+import {
+  deserializeProgramOnly,
+  deserializeProgramShellOnly,
+  populateProgramBodyOnly,
+  resetBuffer,
+} from "../generated/deserialize.js";
 
 import visitorKeys from "../generated/keys.ts";
 import { resetComments } from "./comments.ts";
@@ -49,6 +54,7 @@ export let sourceText: string | null = null;
 let sourceStartPos: number = 0;
 let sourceByteLen: number = 0;
 export let ast: Program | null = null;
+let astBodyPopulated = false;
 
 /**
  * Set up source for the file about to be linted.
@@ -83,16 +89,66 @@ export function initSourceText(): void {
  * Deserialize AST from buffer.
  */
 export function initAst(): void {
+  if (ast !== null) {
+    if (!astBodyPopulated) ensureShellAstBody(ast);
+    return;
+  }
   if (sourceText === null) initSourceText();
   debugAssertIsNonNull(sourceText);
   debugAssertIsNonNull(buffer);
 
   ast = deserializeProgramOnly(buffer, sourceText, sourceStartPos, sourceByteLen);
+  astBodyPopulated = true;
 
   // In conformance tests, fix AST when parsing as ES3
   if (CONFORMANCE) fixES3Ast();
 
   debugAssertIsNonNull(ast);
+}
+
+function ensureShellAstBody(target: Program): Program["body"] {
+  if (target !== ast || buffer === null) {
+    throw new Error("Cannot access `Program.body` after linting of the file has completed");
+  }
+  if (!astBodyPopulated) {
+    if (sourceText === null) initSourceText();
+    debugAssertIsNonNull(sourceText);
+    const body = populateProgramBodyOnly(target, buffer, sourceText, sourceStartPos, sourceByteLen);
+    astBodyPopulated = true;
+    if (CONFORMANCE) fixES3Ast();
+    return body;
+  }
+  return target.body;
+}
+
+function markShellBodyOverwritten(target: Program): void {
+  if (target === ast) {
+    astBodyPopulated = true;
+  }
+}
+
+/**
+ * Deserialize only the outer `Program` node shell, deferring `sourceText` and `Program.body`
+ * deserialization until requested.
+ */
+export function initAstShell(): void {
+  if (ast !== null) return;
+  debugAssertIsNonNull(buffer);
+
+  astBodyPopulated = false;
+  ast = deserializeProgramShellOnly(buffer, ensureShellAstBody, markShellBodyOverwritten);
+  debugAssertIsNonNull(ast);
+}
+
+/**
+ * Ensure the full AST (including `Program.body`) is deserialized.
+ */
+export function ensureFullAst(): void {
+  if (ast === null) {
+    initAst();
+  } else if (!astBodyPopulated) {
+    ensureShellAstBody(ast);
+  }
 }
 
 /**
@@ -146,6 +202,7 @@ export function resetSourceAndAst(): void {
   buffer = null;
   sourceText = null;
   ast = null;
+  astBodyPopulated = false;
   resetBuffer();
   resetLinesAndLocs();
   resetScopeManager();
