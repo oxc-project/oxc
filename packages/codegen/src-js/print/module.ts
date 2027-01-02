@@ -157,10 +157,11 @@ function printImportAttributes(
   const { length } = attributes;
   if (length === 0) return;
 
-  // ESTree omits the `WithClause` wrapper. The Rust reference normalizes its mapping anchor
+  // ESTree omits the `WithClause` wrapper. The Rust reference anchors both `with` and `{`
   // to the first attribute, which is the first location both representations carry.
   writeNoLast(state, " ");
-  writeWithMap(state, "with { ", CAT_OTHER, attributes[0].start, attributes[0].end, attributes[0]);
+  writeWithMap(state, "with ", CAT_OTHER, attributes[0].start, attributes[0].end, attributes[0]);
+  writeWithMap(state, "{ ", CAT_OTHER, attributes[0].start, attributes[0].end, attributes[0]);
 
   for (let i = 0; i < length; i++) {
     if (i > 0) write(state, ", ", CAT_OTHER);

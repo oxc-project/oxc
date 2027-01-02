@@ -518,20 +518,17 @@ function markMapNamed(
   const { sourceText } = state;
   if (start > sourceText.length) return;
 
-  // `oxc_codegen` suppresses consecutive source positions as it records them. A named child can
-  // still enrich its unnamed parent mapping, but a mapping which already has a name is complete.
-  // On the first mapping the read is index -1, which on a typed array is `undefined` - never equal.
   let { mapPositions } = state;
   const { mapNames, mapPositionsLen } = state;
   const mappingIndex = mapPositionsLen >> 1;
-  const duplicatePosition = mapPositions[mapPositionsLen - 1] === start;
-  if (duplicatePosition && mapNames[mapNames.length - 2] === mappingIndex - 1) return;
 
   // If nothing was printed since the last mapping, this mapping replaces it. See `recordMapping`.
-  const replacesLast =
-    !duplicatePosition
-    && mapPositions[mapPositionsLen - 2] === state.spilledOutputLength + state.output.length;
-  if (replacesLast && mapNames[mapNames.length - 2] === mappingIndex - 1) mapNames.length -= 2;
+  const outputOffset = state.spilledOutputLength + state.output.length;
+  const replacesLast = mapPositions[mapPositionsLen - 2] === outputOffset;
+  if (replacesLast && mapNames[mapNames.length - 2] === mappingIndex - 1) {
+    if (mapPositions[mapPositionsLen - 1] === start) return;
+    mapNames.length -= 2;
+  }
 
   // A mapping carries a name only when the identifier printed differs from the one in the source.
   // When possible, the mapping records the name from source, but if the source range is invalid,
@@ -572,7 +569,7 @@ function markMapNamed(
     // Preserve the existing fallback in that case instead of recording an arbitrary source substring.
     if (originalName === undefined || !isSameToken(originalName, printedName, hashLength)) {
       mapNames.push(
-        duplicatePosition || replacesLast ? mappingIndex - 1 : mappingIndex,
+        replacesLast ? mappingIndex - 1 : mappingIndex,
         originalName === undefined ? printedName : originalName,
       );
     }
@@ -580,9 +577,9 @@ function markMapNamed(
 
   if (replacesLast) {
     mapPositions[mapPositionsLen - 1] = start;
-  } else if (!duplicatePosition) {
+  } else {
     if (mapPositionsLen === mapPositions.length) mapPositions = state.growMapPositions();
-    mapPositions[mapPositionsLen] = state.spilledOutputLength + state.output.length;
+    mapPositions[mapPositionsLen] = outputOffset;
     mapPositions[mapPositionsLen + 1] = start;
     state.mapPositionsLen = mapPositionsLen + 2;
   }
@@ -625,18 +622,16 @@ function recordMapping(state: State, sourceOffset: number): void {
 
   if (sourceOffset > state.sourceText.length) return;
 
-  // On the first mapping the read is index -1, which on a typed array is `undefined` - never equal
   let { mapPositions } = state;
   const { mapNames, mapPositionsLen } = state;
-  if (mapPositions[mapPositionsLen - 1] === sourceOffset) return;
 
   // `oxc_codegen` keeps one mapping per generated position. If nothing was printed since the last
   // mapping, the last mapping is for an outer node whose start is not printed (for example
-  // a removed `public` modifier or a removed `(`). Source map consumers use the first mapping
-  // at a generated position, so replace the last mapping with this one.
-  // On the first mapping the read is index -2, which is `undefined` too.
+  // a removed `public` modifier or a removed `(`). Replace it with the printed token's mapping.
+  // On the first mapping the read is index -2, which on a typed array is `undefined` - never equal.
   const outputOffset = state.spilledOutputLength + state.output.length;
   if (mapPositions[mapPositionsLen - 2] === outputOffset) {
+    if (mapPositions[mapPositionsLen - 1] === sourceOffset) return;
     mapPositions[mapPositionsLen - 1] = sourceOffset;
     if (mapNames[mapNames.length - 2] === (mapPositionsLen >> 1) - 1) mapNames.length -= 2;
     return;

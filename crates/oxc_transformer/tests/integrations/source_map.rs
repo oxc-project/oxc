@@ -165,9 +165,8 @@ fn lowered_private_name_storage() {
     );
 }
 
-/// The debug object and the closing `}, this)` of a dev-mode `jsxDEV` call are synthesized, and
-/// the lines they are printed on have no mapping of their own. They are covered by repeating
-/// the previous mapping, so coverage entries which end there are not dropped.
+/// The synthesized debug object in a dev-mode `jsxDEV` call needs mappings on each line
+/// so coverage entries which end there are not dropped.
 /// https://github.com/oxc-project/oxc/issues/31191
 #[test]
 fn jsx_dev_debug_object_lines_are_covered() {
@@ -195,11 +194,15 @@ fn jsx_dev_debug_object_lines_are_covered() {
         let column = u32::try_from(text.len().saturating_sub(1)).unwrap();
         assert!(original(&tokens, (line, column)).is_some(), "line {} unmapped\n{code}", line + 1);
     }
-    // The element's debug object lines and its closing `}, this);` repeat the element's end
-    // mapping, the `>` of `</div>`.
+    // The branch ends at the inner call's `)`, which maps to the `>` of `</span>`.
+    let (span_line, span_column) = position(source, "</span>");
+    let span_close = position(&code, ") },");
+    assert!(tokens.contains(&(span_close, (span_line, span_column + 6))), "{code}");
+
+    // The outer call and its debug object end at the `>` of `</div>`.
     let (div_line, div_column) = position(source, "</div>");
-    let div_end = Some((div_line, div_column + 5));
-    let close = position(&code, "}, this);");
-    assert_eq!(original(&tokens, close), div_end, "{code}");
-    assert_eq!(original(&tokens, (close.0 - 1, 0)), div_end, "{code}");
+    let div_end = (div_line, div_column + 5);
+    let close = position(&code, ");");
+    assert!(tokens.contains(&(close, div_end)), "{code}");
+    assert_eq!(original(&tokens, (close.0 - 1, 0)), Some(div_end), "{code}");
 }
