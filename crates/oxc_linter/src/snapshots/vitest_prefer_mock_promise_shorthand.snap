@@ -185,6 +185,34 @@ source: crates/oxc_linter/src/tester.rs
   help: Prefer "mockResolvedValueOnce"
 
   ⚠ vitest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:9]
+ 1 │ vi.fn().mockImplementation(() => Promise.resolve(Response.json({})))
+   ·         ──────────────────
+   ╰────
+  help: Prefer "mockResolvedValue"
+
+  ⚠ vitest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:9]
+ 1 │ vi.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))
+   ·         ──────────────────────
+   ╰────
+  help: Prefer "mockRejectedValueOnce"
+
+  ⚠ vitest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:9]
+ 1 │ vi.fn().mockImplementation(async () => Promise.resolve(await value))
+   ·         ──────────────────
+   ╰────
+  help: Prefer "mockResolvedValue"
+
+  ⚠ vitest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:24]
+ 1 │ let value = 1; vi.fn().mockReturnValue(Promise.resolve(value))
+   ·                        ───────────────
+   ╰────
+  help: Prefer "mockResolvedValue"
+
+  ⚠ vitest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
    ╭─[prefer_mock_promise_shorthand.tsx:1:11]
  1 │ aVariable.mockImplementation(() => Promise.reject(42, 25))
    ·           ──────────────────

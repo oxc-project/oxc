@@ -206,3 +206,31 @@ source: crates/oxc_linter/src/tester.rs
    ·                            ───────────────
    ╰────
   help: Prefer "mockRejectedValue"
+
+  ⚠ jest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:11]
+ 1 │ jest.fn().mockImplementation(() => Promise.resolve(Response.json({})))
+   ·           ──────────────────
+   ╰────
+  help: Prefer "mockResolvedValue"
+
+  ⚠ jest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:11]
+ 1 │ jest.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))
+   ·           ──────────────────────
+   ╰────
+  help: Prefer "mockRejectedValueOnce"
+
+  ⚠ jest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:11]
+ 1 │ jest.fn().mockImplementation(async () => Promise.resolve(await value))
+   ·           ──────────────────
+   ╰────
+  help: Prefer "mockResolvedValue"
+
+  ⚠ jest(prefer-mock-promise-shorthand): Prefer mock resolved/rejected shorthands for promises.
+   ╭─[prefer_mock_promise_shorthand.tsx:1:26]
+ 1 │ let value = 1; jest.fn().mockReturnValue(Promise.resolve(value))
+   ·                          ───────────────
+   ╰────
+  help: Prefer "mockResolvedValue"

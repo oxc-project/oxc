@@ -303,6 +303,19 @@ fn test() {
         ("aVariable.mockReturnValue(new Promise(resolve => resolve(1)))", None),
         ("aVariable.mockReturnValue(new Promise((_, reject) => reject(1)))", None),
         ("vi.spyOn(Thingy, 'method').mockImplementation(param => Promise.resolve(param));", None),
+        ("let value = 1; vi.fn().mockImplementation(() => Promise.resolve(value))", None),
+        ("var value = 1; vi.fn().mockImplementationOnce(() => Promise.reject({ value }))", None),
+        (
+            "let value = 1; vi.fn().mockImplementation(() => { return Promise.resolve([0, value + 1]); })",
+            None,
+        ),
+        ("vi.fn().mockImplementation(() => Promise.resolve(state.open = true))", None),
+        ("vi.fn().mockImplementation(() => Promise.resolve(state.count++))", None),
+        ("vi.fn().mockImplementation(function () { return Promise.resolve(this.value); })", None),
+        (
+            "vi.fn().mockImplementation(function () { return Promise.resolve(() => this.value); })",
+            None,
+        ),
     ];
     pass.extend(pass_jest);
 
@@ -335,6 +348,10 @@ fn test() {
         ("vi.fn().mockImplementation(() => Promise.reject(42), xyz)", None),
         ("aVariable.mockReturnValueOnce(Promise.resolve(42, xyz))", None),
         ("aVariable.mockReturnValueOnce(Promise.resolve())", None),
+        ("vi.fn().mockImplementation(() => Promise.resolve(Response.json({})))", None),
+        ("vi.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))", None),
+        ("vi.fn().mockImplementation(async () => Promise.resolve(await value))", None),
+        ("let value = 1; vi.fn().mockReturnValue(Promise.resolve(value))", None),
     ];
     fail.extend(fail_jest);
 
@@ -427,6 +444,76 @@ fn test() {
         (
             "aVariable.mockReturnValueOnce(Promise.resolve())",
             "aVariable.mockResolvedValueOnce(undefined)",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(() => Promise.resolve(Response.json({})))",
+            "vi.fn().mockImplementation(() => Promise.resolve(Response.json({})))",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(function () { return Promise.resolve({ value: getValue() }); })",
+            "vi.fn().mockImplementation(function () { return Promise.resolve({ value: getValue() }); })",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))",
+            "vi.fn().mockImplementationOnce(() => Promise.reject(new Error('oh noes!')))",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(() => Promise.resolve(tag`value`))",
+            "vi.fn().mockImplementation(() => Promise.resolve(tag`value`))",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(() => Promise.resolve(import('./value')))",
+            "vi.fn().mockImplementation(() => Promise.resolve(import('./value')))",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(async () => Promise.resolve(await value))",
+            "vi.fn().mockImplementation(async () => Promise.resolve(await value))",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(async function () { return Promise.reject({ value: await value }); })",
+            "vi.fn().mockImplementation(async function () { return Promise.reject({ value: await value }); })",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(async () => Promise.resolve(42))",
+            "vi.fn().mockResolvedValue(42)",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(() => Promise.resolve(async () => await value))",
+            "vi.fn().mockResolvedValue(async () => await value)",
+            None,
+        ),
+        (
+            "const value = 1; vi.fn().mockImplementation(() => Promise.resolve(value))",
+            "const value = 1; vi.fn().mockResolvedValue(value)",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(function () { return Promise.resolve(42); })",
+            "vi.fn().mockResolvedValue(42)",
+            None,
+        ),
+        (
+            "vi.fn().mockImplementation(() => Promise.resolve())",
+            "vi.fn().mockResolvedValue(undefined)",
+            None,
+        ),
+        (
+            "vi.fn().mockReturnValue(Promise.resolve(Response.json({})))",
+            "vi.fn().mockResolvedValue(Response.json({}))",
+            None,
+        ),
+        (
+            "let value = 1; vi.fn().mockReturnValueOnce(Promise.resolve(value))",
+            "let value = 1; vi.fn().mockResolvedValueOnce(value)",
             None,
         ),
     ];
