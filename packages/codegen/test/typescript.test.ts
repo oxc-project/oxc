@@ -8,7 +8,7 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { join as pathJoin } from "node:path";
-import { describe, it } from "vitest";
+import { describe, it } from "vite-plus/test";
 
 import { checkFixture, langOf, TS_CASES_DIR_PATH } from "./utils/common.ts";
 import { makeUnitsFromTest } from "./utils/typescript-make-units-from-test.ts";

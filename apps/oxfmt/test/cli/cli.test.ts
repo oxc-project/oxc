@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { describe, it } from "vitest";
+import { describe, it } from "vite-plus/test";
 import { getFixtures, runFixture } from "./utils";
 
 // oxlint-disable valid-title

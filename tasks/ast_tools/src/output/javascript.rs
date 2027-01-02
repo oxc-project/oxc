@@ -42,17 +42,18 @@ fn format(source_text: &str) -> String {
     let root_path =
         std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..").join("..");
 
-    let oxfmt_bin = if cfg!(windows) { "oxfmt.cmd" } else { "oxfmt" };
-    let oxfmt_path = root_path.join("node_modules").join(".bin").join(oxfmt_bin);
+    let vp_bin = if cfg!(windows) { "vp.cmd" } else { "vp" };
+    let vp_path = root_path.join("node_modules").join(".bin").join(vp_bin);
     let oxfmt_config_path = root_path.join("oxfmtrc.jsonc");
 
-    // Run oxfmt on the temp file
-    let output = Command::new(oxfmt_path)
+    // Run oxfmt (via `vp fmt`) on the temp file
+    let output = Command::new(vp_path)
+        .arg("fmt")
         .arg("-c")
         .arg(oxfmt_config_path)
         .arg(&tmp_file)
         .output()
-        .expect("Failed to run oxfmt (do you need to run `pnpm i` to install it?)");
+        .expect("Failed to run `vp fmt` (do you need to run `pnpm i` to install it?)");
 
     // Read the formatted content
     let result = if output.status.success() {

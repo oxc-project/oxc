@@ -12,7 +12,7 @@
 // The buffer's committed region only grows. If other tests had used the same buffer first,
 // they could have committed enough memory already, and then `commitBuffer` would not be called.
 
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "vite-plus/test";
 import { commitBuffer } from "../src-js/bindings.js";
 import { RuleTester } from "../src-js/package/rule_tester.ts";
 

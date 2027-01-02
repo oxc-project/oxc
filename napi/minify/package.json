@@ -46,7 +46,7 @@
     "build-wasm-dev": "pnpm run build-dev --target wasm32-wasip1-threads --dts minify.wasi.d.cts",
     "build-wasip1": "pnpm run build-wasip1-dev --release",
     "build-wasip1-dev": "pnpm run build-dev --target wasm32-wasip1 --dts minify.wasip1.d.cts",
-    "test": "vitest run --dir ./test"
+    "test": "vp test run --dir ./test"
   },
   "dependencies": {},
   "devDependencies": {
@@ -55,7 +55,7 @@
     "@napi-rs/cli": "catalog:",
     "@types/node": "catalog:",
     "publint": "catalog:",
-    "vitest": "catalog:"
+    "vite-plus": "catalog:"
   },
   "napi": {
     "binaryName": "minify",

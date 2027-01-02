@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { format } from "oxfmt";
+import { format } from "vite-plus/fmt";
 
 const runtimeDir = fileURLToPath(new URL("../", import.meta.url));
 // Dependencies precede their consumers in the coverage runtime.

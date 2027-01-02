@@ -13,7 +13,7 @@
     {
       "groupName": "oxlint",
       "matchManagers": ["npm"],
-      "matchPackageNames": ["oxlint", "oxlint-tsgolint"],
+      "matchPackageNames": ["oxlint", "oxlint-tsgolint", "vite-plus"],
       "rangeStrategy": "auto",
       "schedule": ["at any time"],
       "automergeSchedule": ["at any time"]

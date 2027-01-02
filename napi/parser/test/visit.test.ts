@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import v8 from "node:v8";
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { parseSync, Visitor, visitorKeys, type VisitorObject } from "../src-js/index.js";
 
@@ -493,7 +493,7 @@ describe("visit", () => {
       let caughtError: unknown;
 
       try {
-        void new Visitor({
+        new Visitor({
           Program: createPayloadHandler(nonLeafCaptured, 0),
           Literal: createPayloadHandler(leafMergedCaptured, 0),
           "Literal:exit": createPayloadHandler(leafMergedCaptured, 1),

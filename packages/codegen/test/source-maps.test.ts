@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join as pathJoin } from "node:path";
 import { parseSync } from "oxc-parser";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { printSync } from "../dist/index.js";
 import { checkFixture, getEcmaScriptLineTable } from "./utils/common.ts";

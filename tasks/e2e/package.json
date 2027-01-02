@@ -2,7 +2,7 @@
   "name": "e2e",
   "private": true,
   "scripts": {
-    "test": "vitest run"
+    "test": "vp test run"
   },
   "devDependencies": {
     "@nestjs/common": "^11.0.1",
@@ -41,7 +41,7 @@
     "rxjs": "^7.8.2",
     "solid-js": "^1.9.7",
     "supertest": "^7",
-    "vitest": "^5.0.0",
+    "vite-plus": "catalog:",
     "vue": "^3.5.14",
     "yup": "^1.6.1"
   }

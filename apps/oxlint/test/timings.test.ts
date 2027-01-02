@@ -1,7 +1,7 @@
 import { join as pathJoin } from "node:path";
 
 import { execa } from "execa";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 
 import { PACKAGE_ROOT_PATH } from "./utils.ts";
 

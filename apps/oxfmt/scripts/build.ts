@@ -7,8 +7,8 @@ import { join } from "node:path";
 const oxfmtDirPath = join(import.meta.dirname, ".."),
   distDirPath = join(oxfmtDirPath, "dist");
 
-console.log("Building with tsdown...");
-execSync("pnpm tsdown", { stdio: "inherit", cwd: oxfmtDirPath });
+console.log("Building with vp pack...");
+execSync("pnpm vp pack", { stdio: "inherit", cwd: oxfmtDirPath });
 
 console.log("Copying `.node` files...");
 

@@ -19,7 +19,7 @@
 // A snippet which does not parse is a fault in the snippet, not a reason to skip it, so every case
 // requires `checkFixture` to have compared something.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { checkFixture } from "./utils/common.ts";
 

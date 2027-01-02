@@ -506,7 +506,9 @@ impl TestCase {
         if has_exports {
             // Keep module declarations and their assertions at module scope. The
             // reporter records module evaluation errors as fixture failures too.
-            format!("import {{expect, test}} from 'vitest';\n{code}\ntest(\"exec\", () => {{}});")
+            format!(
+                "import {{expect, test}} from 'vite-plus/test';\n{code}\ntest(\"exec\", () => {{}});"
+            )
         } else {
             Self::template(code)
         }
@@ -538,7 +540,7 @@ impl TestCase {
         }
         let code = js_string(code);
         format!(
-            r#"import {{expect, test}} from 'vitest';
+            r#"import {{expect, test}} from 'vite-plus/test';
 import {{createRequire}} from 'node:module';
 import {{Script}} from 'node:vm';
 {imports}const helpers = {{
@@ -572,7 +574,7 @@ test("exec", () => {{
         let imports = imports.join("\n");
 
         format!(
-            r#"import {{expect, test}} from 'vitest';
+            r#"import {{expect, test}} from 'vite-plus/test';
 {imports}
 test("exec", () => {{
 {code}

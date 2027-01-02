@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { createLspConnection, snapshotShowMessages } from "../utils";
 import { WatchKind } from "vscode-languageserver-protocol/node";
 

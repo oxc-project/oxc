@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { parseSync as parseSyncBinding } from "../src-js/bindings.js";
 import { wrap } from "../src-js/wrap.js";

@@ -1,10 +1,10 @@
 import { Worker } from "node:worker_threads";
-import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vite-plus/test";
 
 import { parse, parseSync } from "../src-js/index.js";
 import { parse as parseRaw, parseSync as parseRawSync } from "./parser.ts";
 
-import type { MockInstance } from "vitest";
+import type { MockInstance } from "vite-plus/test";
 import type {
   ExpressionStatement,
   ParserOptions,

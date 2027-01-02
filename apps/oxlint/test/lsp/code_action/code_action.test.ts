@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TextDocument } from "vscode-languageserver-textdocument";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { createLspConnection, fixFixture, PULL_DIAGNOSTICS_CAPABILITY } from "../utils";
 
 const FIXTURES_DIR = join(import.meta.dirname, "fixtures");

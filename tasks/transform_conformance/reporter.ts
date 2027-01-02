@@ -1,7 +1,7 @@
 // oxlint-disable no-console
 
 import { join as pathJoin } from "path";
-import type { Reporter, TestModule } from "vitest/node";
+import type { Reporter, TestModule } from "vite-plus/test/node";
 
 const currentDir = pathJoin(import.meta.dirname, "./"),
   rootDir = pathJoin(currentDir, "../../");

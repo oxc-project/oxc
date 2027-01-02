@@ -73,9 +73,9 @@
     "build-npm-dir": "rm -rf npm-dir && napi create-npm-dirs --config-path napi.wasm.json --npm-dir npm-dir && pnpm napi artifacts --config-path napi.wasm.json --npm-dir npm-dir --output-dir src-js",
     "build-browser-bundle": "node scripts/build-browser-bundle.js",
     "test": "pnpm run test-node run",
-    "test-node": "vitest --dir ./test",
-    "test-browser": "vitest -c vitest.config.browser.ts",
-    "bench": "vitest bench --run ./bench.bench.js"
+    "test-node": "vp test --dir ./test",
+    "test-browser": "vp test -c vitest.config.browser.ts",
+    "bench": "vp test bench --run ./bench.bench.js"
   },
   "dependencies": {
     "@oxc-project/types": "workspace:^"
@@ -87,13 +87,12 @@
     "@napi-rs/wasm-runtime": "catalog:",
     "@types/node": "catalog:",
     "@typescript-eslint/visitor-keys": "^8.54.0",
-    "@vitest/browser": "5.0.3",
-    "@vitest/browser-playwright": "5.0.3",
+    "@vitest/browser-playwright": "catalog:",
     "playwright": "^1.51.0",
     "publint": "catalog:",
     "rolldown": "catalog:",
     "tinypool": "^2.0.0",
-    "vitest": "catalog:"
+    "vite-plus": "catalog:"
   },
   "napi": {
     "binaryName": "parser",
