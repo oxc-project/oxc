@@ -1702,15 +1702,71 @@ fn template_joins_preserve_raw_boundaries() {
     fold(r#"x = `${z}$` + "{a}\uD800""#, r"x = `${z}$\{a}\ud800`");
     fold(r#"x = `$${"{a}\uD800"}${z}`"#, r"x = `$\{a}\ud800${z}`");
     fold(r#"x = `$${""}{a}${z}`"#, r"x = `$\{a}${z}`");
+    fold(r#"x = `$${""}${""}{a}${z}`"#, r"x = `$\{a}${z}`");
+    fold(r#"x = `${z}$${"{"}$${"{"}${w}`"#, r"x = `${z}$\{$\{${w}`");
     fold(r"x = `${z}$` + `{a}${w}`", r"x = `${z}$\{a}${w}`");
     fold(r#"x = `${z}\0` + "1\uD800""#, r"x = `${z}\x001\ud800`");
     fold(r"x = `${z}\0` + `1${w}`", r"x = `${z}\x001${w}`");
     fold(r#"x = `${z}\0${""}1${w}`"#, r"x = `${z}\x001${w}`");
+    fold(r#"x = `${z}\0${""}${""}1${w}`"#, r"x = `${z}\x001${w}`");
+    fold(r#"x = `${z}\0${"0"}${"1"}${w}`"#, r"x = `${z}\x0001${w}`");
     // An escaped backslash followed by zero is not a null escape.
     fold(r#"x = `${z}\\0` + "1\uD800""#, r"x = `${z}\\01\ud800`");
     fold(r#"x = `${z}\\\0` + "1\uD800""#, r"x = `${z}\\\x001\ud800`");
     // Removing an unnecessary dollar escape before the join must still preserve the boundary.
     fold(r#"x = `${z}\$` + "{a}\uD800""#, r"x = `${z}$\{a}\ud800`");
+    // Multi-expression runs across empty quasis still repair surrogate pairs.
+    fold(r#"x = `${"\uD83D"}${""}${"\uDE00"}${z}`"#, "x = `😀${z}`");
+    // Boundary cases covering non-escaped '0' + digit, even backslashes before '${', and K=7 stack cap.
+    fold(r#"x = `${z}${"0"}${"1"}${w}`"#, "x = `${z}01${w}`");
+    fold(r#"x = `${z}${"\\"}${"$"}${"{"}${w}`"#, r"x = `${z}\\$\{${w}`");
+    fold("x = `${z}${1}${2}${3}${4}${5}${6}${7}${w}`", "x = `${z}1234567${w}`");
+}
+
+#[test]
+fn test_long_template_literal_inlining_does_not_blow_up_arena() {
+    let mut parts = String::from("export const result = `start_");
+    for i in 0..500 {
+        use std::fmt::Write;
+        let _ = write!(parts, "${{'val_{i:04}_const'}}quasi_{i:04}_chunk_");
+    }
+    parts.push_str("${dynVar}`;");
+
+    for dce_only in [true, false] {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(&parts, SourceType::mjs(), &allocator).parse();
+        assert!(ret.diagnostics.is_empty());
+        let mut program = ret.program;
+        if dce_only {
+            Compressor::new(&allocator).dead_code_elimination(&mut program, default_options());
+        } else {
+            Compressor::new(&allocator).build(&mut program, default_options());
+        }
+        assert!(allocator.used_bytes() < 512 * 1024, "used {} bytes", allocator.used_bytes());
+        let code = Codegen::new().build(&program).code;
+        assert!(code.contains("start_val_0000_constquasi_0000_chunk_"));
+        assert!(code.contains("val_0499_constquasi_0499_chunk_${dynVar}"));
+    }
+}
+
+#[test]
+fn test_long_nested_template_literals_do_not_blow_up_arena() {
+    let mut source = String::from("export const result = `edge_");
+    for i in 0..500 {
+        use std::fmt::Write;
+        let _ = write!(source, "${{`nested_{i:04}\n`}}");
+    }
+    source.push_str("${dynVar}`;");
+
+    let allocator = Allocator::default();
+    let ret = Source::from_str(&source, SourceType::mjs(), &allocator).parse();
+    assert!(ret.diagnostics.is_empty());
+    let mut program = ret.program;
+    Compressor::new(&allocator).build(&mut program, default_options());
+    assert!(allocator.used_bytes() < 512 * 1024, "used {} bytes", allocator.used_bytes());
+    let code = Codegen::new().build(&program).code;
+    assert!(code.contains("edge_nested_0000\n"));
+    assert!(code.contains("nested_0499\n${dynVar}"));
 }
 
 #[test]
