@@ -167,6 +167,14 @@ fn test() {
             "test(\"valid-expect\", async () => { expect(Promise.resolve(2)).toResolve(); });",
             Some(serde_json::json!([{ "asyncMatchers": ["toResolveWith"] }])),
         ),
+        ("expect(1).to.equal(1);", None),
+        ("test(\"valid-expect\", () => { expect(load(1)).to.equal(1); });", None),
+        ("expect(obj).to.have.property(\"a\");", None),
+        ("expect(x).to.be.deep.equal(y);", None),
+        ("expect(x).to.not.equal(y);", None),
+        ("expect(fn).itself.respondTo(\"bar\");", None),
+        ("test(\"valid-expect\", () => { return expect(Promise.resolve(2)).resolves.to.equal(2); });", None),
+        ("expect(fn).to.throw();", None),
     ];
 
     let fail = vec![
@@ -366,6 +374,10 @@ fn test() {
             ",
             None,
         ),
+        ("expect(true).nope.to.equal(1);", None),
+        ("expect(1).to.equal;", None),
+        ("expect(Promise.resolve(2)).resolves.to.resolves.toBeDefined();", None),
+        ("expect(1).to.not.not.equal(1);", None),
     ];
 
     let fix = vec![

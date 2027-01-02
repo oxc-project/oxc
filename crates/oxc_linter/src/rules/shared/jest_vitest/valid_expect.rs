@@ -45,6 +45,9 @@ pub const DOCUMENTATION: &str = r"### What it does
 Checks that `expect()` is called correctly.
 `vitest/valid-expect` also checks that `expectTypeOf()` calls use valid modifiers and invoke a matcher.
 
+Vitest's `expect` is Chai-based, so Chai language chains such as `expect(x).to.equal(y)`
+or `expect(x).to.be.deep.equal(y)` are valid and are not reported.
+
 ### Why is this bad?
 
 `expect()` is a function that is used to assert values in tests.

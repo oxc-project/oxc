@@ -181,10 +181,11 @@ fn parse_jest_expect_fn_call<'a>(
     is_type_of: bool,
 ) -> Option<ParsedJestFnCall<'a>> {
     let ExpectFnCallOptions { call_expr, members, name, local, head, node, ctx } = options;
-    let (modifiers, matcher, mut expect_error) = match find_modifiers_and_matcher(&members) {
-        Ok((modifier, matcher)) => (modifier, matcher, None),
-        Err(e) => (vec![], None, Some(e)),
-    };
+    let (modifiers, matcher, mut expect_error) =
+        match find_modifiers_and_matcher(&members, ctx.frameworks().is_vitest()) {
+            Ok((modifier, matcher)) => (modifier, matcher, None),
+            Err(e) => (vec![], None, Some(e)),
+        };
 
     // if the `expect` call chain is not valid, only report on the topmost node
     // since all members in the chain are likely to get flagged for some reason
@@ -237,6 +238,46 @@ fn parse_jest_expect_fn_call<'a>(
 
 type ModifiersAndMatcherIndex = (Vec<usize>, Option<usize>);
 
+/// Chai chainable properties that may appear between `expect(...)` and the
+/// matcher in Vitest's Chai-based `expect`, e.g. `expect(x).to.be.deep.equal(y)`.
+///
+/// Mirrors `chaiChainableProperties` of `@vitest/eslint-plugin`.
+static CHAI_CHAINABLE_PROPERTIES: &[&str] = &[
+    "a",
+    "all",
+    "also",
+    "an",
+    "and",
+    "any",
+    "at",
+    "be",
+    "been",
+    "but",
+    "contain",
+    "contains",
+    "deep",
+    "does",
+    "has",
+    "have",
+    "include",
+    "includes",
+    "is",
+    "itself",
+    "length",
+    "lengthOf",
+    "nested",
+    "of",
+    "ordered",
+    "own",
+    "respondTo",
+    "same",
+    "still",
+    "that",
+    "to",
+    "which",
+    "with",
+];
+
 #[derive(PartialEq, Eq)]
 pub enum ModifierName {
     Not,
@@ -257,6 +298,7 @@ impl ModifierName {
 
 fn find_modifiers_and_matcher(
     members: &[KnownMemberExpressionProperty],
+    supports_chai_chains: bool,
 ) -> Result<ModifiersAndMatcherIndex, ExpectError> {
     let mut modifiers: Vec<usize> = vec![];
 
@@ -268,6 +310,15 @@ fn find_modifiers_and_matcher(
         {
             let matcher = Some(index);
             return Ok((modifiers, matcher));
+        }
+
+        // Chai chainable properties are language-chain links, not modifiers,
+        // so they are neither validated nor recorded.
+        if supports_chai_chains
+            && let Some(name) = member.name()
+            && CHAI_CHAINABLE_PROPERTIES.binary_search(&name.as_ref()).is_ok()
+        {
+            continue;
         }
 
         // the first modifier can be any of the three modifiers
