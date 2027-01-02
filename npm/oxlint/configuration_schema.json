@@ -6293,6 +6293,9 @@
             }
           ]
         },
+        "oxc/no-reduce-accumulator-copy": {
+          "$ref": "#/definitions/RuleNoConfig"
+        },
         "oxc/no-rest-spread-properties": {
           "anyOf": [
             {
