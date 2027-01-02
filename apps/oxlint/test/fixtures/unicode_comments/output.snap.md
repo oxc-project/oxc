@@ -17,7 +17,7 @@
   |     "lines": "2,29-2,55",
   |     "value": " Line comment with emoji"
   | }
-   ,-[files/index.js:2:32]
+   ,-[files/index.js:2:30]
  1 | // Unicode test with emojis and multi-byte characters
  2 | const greeting = "Hello 🌍"; // Line comment with emoji
    :                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -75,7 +75,7 @@
   |     "lines": "17,28-17,51",
   |     "value": " Line comment: ñáéíóú"
   | }
-    ,-[files/index.js:17:40]
+    ,-[files/index.js:17:29]
  16 | /* Multi-byte comment: 你好世界 */
  17 | const 你好世界 = "Testing üöä"; // Line comment: ñáéíóú
     :                                 ^^^^^^^^^^^^^^^^^^^^^^^

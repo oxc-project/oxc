@@ -105,6 +105,29 @@ impl JSONReportHandler {
 }
 
 #[test]
+fn test_column_counts_utf16_code_units() {
+    use oxc_span::Span;
+
+    use crate::{Error, NamedSource, OxcDiagnostic};
+
+    // On line 2, a 4-byte character (a surrogate pair) and a 3-byte character
+    // precede `debugger`.
+    let source = "let a;\nconst b = '😀–'; debugger;";
+    let start = u32::try_from(source.find("debugger").unwrap()).unwrap();
+    let error: Error = OxcDiagnostic::error("message")
+        .with_label(Span::sized(start, 8))
+        .with_source_code(NamedSource::new("file.js", source));
+
+    let mut output = String::new();
+    JSONReportHandler::new().render_report(&mut output, error.as_ref()).unwrap();
+
+    assert_eq!(
+        output,
+        r#"{"message": "message","severity": "error","filename": "file.js","labels": [{"span": {"offset": 28,"length": 8,"line": 2,"column": 18}}]}"#
+    );
+}
+
+#[test]
 fn test_escape() {
     assert_eq!(escape("a\nb").to_string(), r"a\nb");
     assert_eq!(escape("C:\\Oxc").to_string(), r"C:\\Oxc");
