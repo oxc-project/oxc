@@ -95,7 +95,5 @@ function Component({value}) {
 ",
     ];
 
-    let fail = vec![];
-
-    Tester::new(RuleSuppression::NAME, RuleSuppression::PLUGIN, pass, fail).test_and_snapshot();
+    Tester::new(RuleSuppression::NAME, RuleSuppression::PLUGIN, pass, vec![]).test();
 }
