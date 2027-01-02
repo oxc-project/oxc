@@ -155,6 +155,51 @@ impl<'a> SourcemapBuilder<'a> {
         })
     }
 
+    #[inline(never)]
+    pub fn add_postfix_mapping(&mut self, output: &[u8], span: Span) {
+        let end = span.end as usize;
+        if span.is_empty() || end >= self.original_source.len() {
+            return;
+        }
+        let byte = self.original_source.as_bytes()[end];
+        let position = if byte <= b' ' || byte == b'/' || !byte.is_ascii() {
+            self.postfix_after_trivia(end).unwrap_or(span.end)
+        } else {
+            span.end
+        };
+        self.add_source_mapping(output, position, None);
+    }
+
+    // Comments may have been stripped. Only advance if the next token is chain punctuation,
+    // since transformed operands can carry unrelated source spans.
+    fn postfix_after_trivia(&self, end: usize) -> Option<u32> {
+        use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
+        let mut rest = self.original_source.get(end..)?;
+        loop {
+            rest = rest.trim_ascii_start();
+            match *rest.as_bytes().first()? {
+                b'(' | b'[' | b'.' | b'`' => break,
+                b'?' if rest.starts_with("?.") => break,
+                b'/' => {
+                    if let Some(comment) = rest.strip_prefix("//") {
+                        rest = &comment[comment.find(is_line_terminator)?..];
+                    } else {
+                        rest = rest.strip_prefix("/*")?.split_once("*/")?.1;
+                    }
+                }
+                0x0B | 0x80..=0xFF => {
+                    let c = rest.chars().next()?;
+                    if !is_white_space(c) && !is_line_terminator(c) {
+                        return None;
+                    }
+                    rest = &rest[c.len_utf8()..];
+                }
+                _ => return None,
+            }
+        }
+        u32::try_from(self.original_source.len() - rest.len()).ok()
+    }
+
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {
         // Unchanged identifiers usually borrow their spelling from the source.
         let token_name = self
