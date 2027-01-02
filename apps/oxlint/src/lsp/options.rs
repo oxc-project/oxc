@@ -72,10 +72,14 @@ pub struct LintOptions {
     /// If your editor does not support `textDocument/diagnostic`,
     /// this option handles when diagnostics are sent to the client.
     ///
-    /// This option only applies to clients which use the push model. Clients which support
-    /// `textDocument/diagnostic` ask for diagnostics themselves (the pull model), so `run`
-    /// currently has no effect for them.
-    /// See [#26613](https://github.com/oxc-project/oxc/issues/26613)
+    /// This option applies to both diagnostics models:
+    /// - Clients which use the push model receive diagnostics on save only.
+    /// - Clients which use the pull model (they request diagnostics themselves,
+    ///   typically after every edit) get diagnostics for the saved content until
+    ///   the next save; the server lints on save and answers pull requests from
+    ///   that cache instead of linting on every edit.
+    ///
+    /// See [#31566](https://github.com/oxc-project/oxc/issues/31566)
     #[schemars(with = "Option<Run>")]
     pub run: Run,
     /// Path to the config file. Similar to `--config` CLI option.

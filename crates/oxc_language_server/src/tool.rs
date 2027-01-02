@@ -133,6 +133,17 @@ pub trait Tool: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Whether the tool only refreshes diagnostics when a document is saved
+    /// (oxlint's `run: "onSave"` option), regardless of the diagnostics model.
+    ///
+    /// Pull diagnostics clients request diagnostics after every edit, so for such tools
+    /// the `textDocument/diagnostic` handler answers requests from a cache that is
+    /// refreshed in `textDocument/didSave` instead of running the tool on every request.
+    fn diagnostics_on_save_only(&self) -> bool {
+        // Default implementation requests diagnostics on every pull request.
+        false
+    }
+
     /// Remove internal cache for the given URI, if any.
     fn remove_uri_cache(&self, _uri: &Uri) {
         // Default implementation does nothing.

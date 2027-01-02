@@ -1,13 +1,14 @@
 use std::{path::Path, sync::Arc};
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::json;
 use tokio::sync::{Mutex, RwLock};
 use tower_lsp_server::{
     gen_lsp_types::{
         BaseUri, CodeActionResponse, Diagnostic, DidChangeWatchedFilesRegistrationOptions,
-        FileEvent, FileSystemWatcher, GlobPattern, Registration, RelativePattern, TextEdit,
-        Unregistration, Uri, WatchKind, WorkspaceEdit,
+        FileEvent, FileSystemWatcher, GlobPattern, Registration,
+        RelatedFullDocumentDiagnosticReport, RelativePattern, TextEdit, Unregistration, Uri,
+        WatchKind, WorkspaceEdit,
     },
     jsonrpc::ErrorCode,
 };
@@ -48,6 +49,9 @@ pub struct WorkspaceWorker {
     diagnostic_mode: DiagnosticMode,
     // Keep track of published diagnostics to clear them on shutdown (only in push mode)
     published_diagnostics: Mutex<FxHashSet<Uri>>,
+    // Cached pull diagnostic reports for tools that refresh diagnostics on save only
+    // (`Tool::diagnostics_on_save_only`). Refreshed in `didSave`, served on pull requests.
+    pull_diagnostics_cache: Mutex<FxHashMap<Uri, RelatedFullDocumentDiagnosticReport>>,
 }
 
 impl WorkspaceWorker {
@@ -66,6 +70,7 @@ impl WorkspaceWorker {
             options: Mutex::new(None),
             diagnostic_mode,
             published_diagnostics: Mutex::new(FxHashSet::default()),
+            pull_diagnostics_cache: Mutex::new(FxHashMap::default()),
         }
     }
 
@@ -81,6 +86,10 @@ impl WorkspaceWorker {
     pub async fn start_worker(&self, options: serde_json::Value) -> Vec<ClientMessage> {
         let result = self.builder.build(&self.root_uri, options.clone());
         *self.tool.write().await = Some(result.tool);
+
+        // A new tool computes diagnostics with a new configuration,
+        // so cached pull diagnostics must not be served anymore.
+        self.pull_diagnostics_cache.lock().await.clear();
 
         *self.options.lock().await = Some(options);
 
@@ -112,6 +121,36 @@ impl WorkspaceWorker {
         if let Some(tool) = self.tool.read().await.as_ref() {
             tool.remove_uri_cache(uri);
         }
+    }
+
+    /// Whether the tool of this worker refreshes diagnostics on save only
+    /// (see [`Tool::diagnostics_on_save_only`]).
+    pub async fn diagnostics_on_save_only(&self) -> bool {
+        self.tool.read().await.as_ref().is_some_and(|tool| tool.diagnostics_on_save_only())
+    }
+
+    /// Store the pull diagnostic report for the given URI to serve subsequent
+    /// `textDocument/diagnostic` requests from, for tools that refresh
+    /// diagnostics on save only.
+    pub async fn cache_pull_diagnostics(
+        &self,
+        uri: &Uri,
+        report: RelatedFullDocumentDiagnosticReport,
+    ) {
+        self.pull_diagnostics_cache.lock().await.insert(uri.clone(), report);
+    }
+
+    /// Get the cached pull diagnostic report for the given URI, if any.
+    pub async fn cached_pull_diagnostics(
+        &self,
+        uri: &Uri,
+    ) -> Option<RelatedFullDocumentDiagnosticReport> {
+        self.pull_diagnostics_cache.lock().await.get(uri).cloned()
+    }
+
+    /// Remove the cached pull diagnostic report for the given URI, if any.
+    pub async fn remove_cached_pull_diagnostics(&self, uri: &Uri) {
+        self.pull_diagnostics_cache.lock().await.remove(uri);
     }
 
     /// Common aggregator for tool-provided diagnostics.
@@ -338,6 +377,10 @@ impl WorkspaceWorker {
         if let Some(replaced_tool) = change.tool {
             *tool = replaced_tool;
             *needs_diagnostic_refresh = true;
+
+            // The replaced tool computes diagnostics with a new configuration,
+            // so cached pull diagnostics must not be served anymore.
+            self.pull_diagnostics_cache.lock().await.clear();
 
             let Some(file_system) = file_system else {
                 return WorkerToolChangeResult {
