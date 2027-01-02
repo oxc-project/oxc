@@ -77,7 +77,5 @@ function Component(props) {
 ",
     ];
 
-    let fail = vec![];
-
-    Tester::new(Invariant::NAME, Invariant::PLUGIN, pass, fail).test_and_snapshot();
+    Tester::new(Invariant::NAME, Invariant::PLUGIN, pass, vec![]).test();
 }

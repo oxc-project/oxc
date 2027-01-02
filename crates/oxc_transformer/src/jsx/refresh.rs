@@ -11,10 +11,10 @@ use oxc_allocator::{
     ArenaStringBuilder, ArenaVec, CloneIn, GetAddress, GetAllocator, ReplaceWith, TakeIn,
     UnstableAddress,
 };
-use oxc_ast::{ast::*, builder::AstBuilder, match_expression};
+use oxc_ast::{AstKind, ast::*, builder::AstBuilder, match_expression};
 use oxc_ast_visit::{
     VisitJs,
-    walk_js::{walk_call_expression, walk_declaration},
+    walk_js::{walk_call_expression, walk_declaration, walk_identifier_reference},
 };
 use oxc_semantic::{ReferenceFlags, ScopeFlags, ScopeId, SymbolFlags, SymbolId};
 use oxc_span::{GetSpan, SPAN};
@@ -557,7 +557,7 @@ impl<'a> ReactRefresh<'a> {
     }
 
     /// Clone arguments created by [`Self::create_signature_call_expression`],
-    /// giving the clone its own scope and references.
+    /// giving the clone its own node IDs, scope and references.
     fn clone_signature_arguments(
         arguments: &ArenaVec<'a, Argument<'a>>,
         ctx: &mut TraverseCtx<'a>,
@@ -566,8 +566,8 @@ impl<'a> ReactRefresh<'a> {
         // `function () { return custom_hooks_in_scope }`
         if let Some(Argument::FunctionExpression(func)) = arguments.last_mut() {
             func.set_scope_id(ctx.create_child_scope_of_current(ScopeFlags::Function));
-            ReferenceDuplicator { ctx }.visit_function_body(func.body.as_ref().unwrap());
         }
+        SignatureDuplicator { ctx }.visit_arguments(&arguments);
         arguments
     }
 
@@ -921,15 +921,20 @@ fn is_builtin_hook(hook_name: &str) -> bool {
     )
 }
 
-/// Visitor which replaces the reference of each identifier with a new reference to the same symbol.
+/// Assign fresh node IDs and recreate references to the same symbols.
 ///
 /// For use on code cloned with its semantic IDs.
-struct ReferenceDuplicator<'a, 'ctx> {
+struct SignatureDuplicator<'a, 'ctx> {
     ctx: &'ctx mut TraverseCtx<'a>,
 }
 
-impl<'a> VisitJs<'a> for ReferenceDuplicator<'a, '_> {
+impl<'a> VisitJs<'a> for SignatureDuplicator<'a, '_> {
+    fn enter_node(&mut self, kind: AstKind<'a>) {
+        kind.set_node_id(self.ctx.ast.counter().next_id());
+    }
+
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        walk_identifier_reference(self, ident);
         let reference = self.ctx.scoping().get_reference(ident.reference_id());
         let (symbol_id, flags) = (reference.symbol_id(), reference.flags());
         let reference_id = self.ctx.create_reference(ident.name, symbol_id, flags);

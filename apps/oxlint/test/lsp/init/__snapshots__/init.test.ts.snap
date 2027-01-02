@@ -1,11 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`LSP initialization > should show an error message when configPath points to an invalid config 1`] = `
-"--- Show Messages ---------
-[0] type=1
-Failed to parse config <cwd>/test/lsp/init/fixtures/invalid-custom-config-path/not-found.json with error Os { code: 2, kind: NotFound, message: "No such file or directory" }"
-`;
-
 exports[`LSP initialization > should show an error message when the nested config is invalid 1`] = `
 "--- Show Messages ---------
 [0] type=1

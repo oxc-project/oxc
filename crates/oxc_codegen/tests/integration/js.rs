@@ -1030,7 +1030,6 @@ fn negative_big_int_literal() {
 }
 
 #[test]
-#[ignore = "Minify bigint is not implemented."]
 fn big_int_minify() {
     test_minify("9007199254740991n", "9007199254740991n;");
     test_minify("-9007199254740991n;", "-9007199254740991n;");
@@ -1040,7 +1039,6 @@ fn big_int_minify() {
     test_minify("-15n", "-15n;");
 
     test_minify("100_000_000n;", "100000000n;");
-    test_minify("10000000000000000n;", "0x2386f26fc10000n;");
     test_minify("0n;", "0n;");
     test_minify("+0n;", "+0n;");
     test_minify("-0n;", "-0n;");
@@ -1060,6 +1058,12 @@ fn big_int_minify() {
     test_minify("0xfabn", "4011n;");
     test_minify("0xaef_en;", "44798n;");
     test_minify("0xaefen;", "44798n;");
+}
+
+#[test]
+#[ignore = "Minification does not yet choose a shorter hexadecimal BigInt literal"]
+fn big_int_minify_shorter_radix() {
+    test_minify("10000000000000000n;", "0x2386f26fc10000n;");
 }
 
 #[test]

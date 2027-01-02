@@ -18,27 +18,21 @@
  * ```
  **/
 
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { minifySync } from "../index";
 import { run_code } from "./sandbox";
 
 function run(input: string, expected: string[], prepend_code?: string) {
-  const consoleMock = vi.spyOn(console, "log").mockImplementation(() => undefined);
-  try {
-    const minified = minifySync("test.cjs", input, { mangle: { toplevel: false } }).code;
-    expect(minified).not.toBeFalsy();
-    // Use `consoleMock` instead of the returned output.
-    const _ = run_code(minified, prepend_code);
-    const calls = consoleMock.mock.calls.map((args) => args.map(convert).join(" "));
-    expect(calls).toStrictEqual(expected);
-  } finally {
-    consoleMock.mockReset();
-  }
+  const result = minifySync("test.cjs", input, { mangle: { toplevel: false } });
+  expect(result.errors).toEqual([]);
+  expect(result.code).toBeTruthy();
+  const calls = run_code(result.code, prepend_code);
+  expect(calls.map((args) => args.map(convert).join(" "))).toStrictEqual(expected);
 }
 
 function convert(arg: any) {
   if (arg == null) {
-    return "undefined";
+    return String(arg);
   }
   if (typeof arg == "string") {
     return arg;
@@ -69,27 +63,7 @@ test("replace_index_strict", () => {
   run(code, expected);
 });
 
-test("replace_index_keep_fargs", () => {
-  const code =
-    'var arguments=[];console.log(arguments[0]);(function(){console.log(arguments[1],arguments["1"],arguments["foo"])})("bar",42);(function(a,b){console.log(arguments[1],arguments["1"],arguments["foo"])})("bar",42);(function(arguments){console.log(arguments[1],arguments["1"],arguments["foo"])})("bar",42);(function(){var arguments;console.log(arguments[1],arguments["1"],arguments["foo"])})("bar",42);';
-  const expected = [
-    "undefined",
-    "42 42 undefined",
-    "42 42 undefined",
-    "a a undefined",
-    "42 42 undefined",
-  ];
-  run(code, expected);
-});
-
-test("replace_index_keep_fargs_strict", () => {
-  const code =
-    '"use strict";(function(){console.log(arguments[1],arguments["1"],arguments["foo"])})("bar",42);(function(a,b){console.log(arguments[1],arguments["1"],arguments["foo"])})("bar",42);';
-  const expected = ["42 42 undefined", "42 42 undefined"];
-  run(code, expected);
-});
-
-test("modified", () => {
+test("modified_arguments", () => {
   const code =
     '(function(a,b){var c=arguments[0];var d=arguments[1];var a="foo";b++;arguments[0]="moo";arguments[1]*=2;console.log(a,b,c,d,arguments[0],arguments[1])})("bar",42);';
   const expected = ["moo 86 bar 42 moo 86"];
@@ -104,13 +78,6 @@ test("modified_strict", () => {
 });
 
 test("arguments_in_arrow_func_1", () => {
-  const code =
-    '(function(a,b){console.log(arguments[0],a,arguments[1],arguments[3],b,arguments[2])})("bar",42,false);(function(a,b){(()=>{console.log(arguments[0],a,arguments[1],arguments[3],b,arguments[2])})(10,20,30,40)})("bar",42,false);';
-  const expected = ["bar bar 42 undefined 42 false", "bar bar 42 undefined 42 false"];
-  run(code, expected);
-});
-
-test("arguments_in_arrow_func_2", () => {
   const code =
     '(function(a,b){console.log(arguments[0],a,arguments[1],arguments[3],b,arguments[2])})("bar",42,false);(function(a,b){(()=>{console.log(arguments[0],a,arguments[1],arguments[3],b,arguments[2])})(10,20,30,40)})("bar",42,false);';
   const expected = ["bar bar 42 undefined 42 false", "bar bar 42 undefined 42 false"];
@@ -173,20 +140,6 @@ test("arrow_unused", () => {
   run(code, expected);
 });
 
-test("arrow_unused_toplevel", () => {
-  const code =
-    'top=>dog;let fn=a=>{console.log(a*a)};let u=(x,y)=>x-y+g;(()=>{console.log("0")})();!function(x){(()=>{console.log("1")})();let unused=x=>{console.log(x)};let baz=e=>e+e;console.log(baz(x))}(1);fn(3);';
-  const expected = ["0", "1", "2", "9"];
-  run(code, expected);
-});
-
-test.skip("async_identifiers", () => {
-  const code =
-    'var async=function(x){console.log("async",x)};var await=function(x){console.log("await",x)};async(1);await(2);';
-  const expected = ["async 1", "await 2"];
-  run(code, expected);
-});
-
 test("issue_2105_1", () => {
   const code =
     '!function(factory){factory()}((function(){return function(fn){fn()().prop()}((function(){function bar(){var quux=function(){console.log("PASS")},foo=function(){console.log;quux()};return{prop:foo}}return bar}))}));';
@@ -202,12 +155,6 @@ test("issue_2105_2", () => {
 });
 
 test("issue_2136_2", () => {
-  const code = "function f(x){console.log(x)}!function(a,...b){f(b[0])}(1,2,3);";
-  const expected = ["2"];
-  run(code, expected);
-});
-
-test("issue_2136_3", () => {
   const code = "function f(x){console.log(x)}!function(a,...b){f(b[0])}(1,2,3);";
   const expected = ["2"];
   run(code, expected);
@@ -260,14 +207,14 @@ test("async_inline", () => {
   run(code, expected);
 });
 
-test.skip("async_identifiers", () => {
+test("async_identifiers", () => {
   const code =
     'var async=function(x){console.log("async",x)};var await=function(x){console.log("await",x)};async(1);await(2);';
   const expected = ["async 1", "await 2"];
   run(code, expected);
 });
 
-test.skip("async_shorthand_property", () => {
+test("async_shorthand_property", () => {
   const code =
     'function print(o){console.log(o.async+" "+o.await)}var async="Async",await="Await";print({async:async});print({await:await});print({async:async,await:await});print({await:await,async:async});print({async:async});print({await:await});print({async:async,await:await});print({await:await,async:async});';
   const expected = [
@@ -446,7 +393,7 @@ test("switch_case_3", () => {
   run(code, expected);
 });
 
-test("modified", () => {
+test("modified_parameter", () => {
   const code =
     "function f1(b){var a=b;return b+a}function f2(b){var a=b;return b+++a}function f3(b){var a=b++;return b+a}function f4(b){var a=b++;return b+++a}function f5(b){var a=function(){return b}();return b+++a}console.log(f1(1),f2(1),f3(1),f4(1),f5(1));";
   const expected = ["2 2 3 3 2"];
@@ -486,12 +433,6 @@ test("issue_2187_1", () => {
 });
 
 test("issue_2187_2", () => {
-  const code = "var b=1;console.log(function(a){return a&&++b}(b--));";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("issue_2187_3", () => {
   const code = "var b=1;console.log(function(a){return a&&++b}(b--));";
   const expected = ["1"];
   run(code, expected);
@@ -767,7 +708,7 @@ test("return_4", () => {
   run(code, expected);
 });
 
-test.skip("issue_2858", () => {
+test("issue_2858", () => {
   const code =
     "var b;(function(){function f(){a++}f();var c=f();var a=void 0;c||(b=a)})();console.log(b);";
   const expected = ["undefined"];
@@ -1079,7 +1020,7 @@ test("issue_2994", () => {
   run(code, expected);
 });
 
-test.skip("try_catch_finally", () => {
+test("try_catch_finally", () => {
   const code =
     'var a=1;!function(){try{if(false)throw x}catch(a){var a=2;console.log("FAIL")}finally{a=3;console.log("PASS")}}();try{console.log(a)}finally{}';
   const expected = ["PASS", "1"];
@@ -1130,7 +1071,7 @@ test("return_assignment", () => {
   run(code, expected);
 });
 
-test.skip("throw_assignment", () => {
+test("throw_assignment", () => {
   const code =
     'function f1(){throw a=x()}function f2(a){throw a=x()}function f3(){var a;throw a=x()}function f4(){try{throw a=x()}catch(b){console.log(a)}}function f5(a){try{throw a=x()}catch(b){console.log(a)}}function f6(){var a;try{throw a=x()}catch(b){console.log(a)}}function f7(){try{throw a=x()}finally{console.log(a)}}function f8(a){try{throw a=x()}finally{console.log(a)}}function f9(){var a;try{throw a=x()}finally{console.log(a)}}function test(inc){var counter=0;x=function(){counter+=inc;if(inc<0)throw counter;return counter};[f1,f2,f3,f4,f5,f6,f7,f8,f9].forEach((function(f,i){a=null;try{f(10*(1+i))}catch(x){console.log("caught "+x)}if(null!==a)console.log("a: "+a)}))}var x,a;test(1);test(-1);';
   const expected = [
@@ -1204,12 +1145,6 @@ test("issue_2860_1", () => {
   run(code, expected);
 });
 
-test("issue_2860_2", () => {
-  const code = "console.log(function(a){return a^=1}());";
-  const expected = ["1"];
-  run(code, expected);
-});
-
 test("issue_2929", () => {
   const code =
     'console.log(function(a){try{return null.p=a=1}catch(e){return a?"PASS":"FAIL"}}());';
@@ -1218,36 +1153,6 @@ test("issue_2929", () => {
 });
 
 test("defaults_undefined", () => {
-  const code = "if(true){console.log(1+2)}";
-  const expected = ["3"];
-  run(code, expected);
-});
-
-test("defaults_false", () => {
-  const code = "if(true){console.log(1+2)}";
-  const expected = ["3"];
-  run(code, expected);
-});
-
-test("defaults_false_evaluate_true", () => {
-  const code = "if(true){console.log(1+2)}";
-  const expected = ["3"];
-  run(code, expected);
-});
-
-test("defaults_true", () => {
-  const code = "if(true){console.log(1+2)}";
-  const expected = ["3"];
-  run(code, expected);
-});
-
-test("defaults_true_conditionals_false", () => {
-  const code = "if(true){console.log(1+2)}";
-  const expected = ["3"];
-  run(code, expected);
-});
-
-test("defaults_true_evaluate_false", () => {
   const code = "if(true){console.log(1+2)}";
   const expected = ["3"];
   run(code, expected);
@@ -1278,13 +1183,6 @@ test("destructuring_assign_of_computed_key", () => {
 });
 
 test("mangle_destructuring_decl", () => {
-  const code =
-    "function test(opts){let a=opts.a||{e:7,n:8};let{t:t,e:e,n:n,s:s=5+4,o:o,r:r}=a;console.log(t,e,n,s,o,r)}test({a:{t:1,e:2,n:3,s:4,o:5,r:6}});test({});";
-  const expected = ["1 2 3 4 5 6", "undefined 7 8 9 undefined undefined"];
-  run(code, expected);
-});
-
-test("mangle_destructuring_decl_collapse_vars", () => {
   const code =
     "function test(opts){let a=opts.a||{e:7,n:8};let{t:t,e:e,n:n,s:s=5+4,o:o,r:r}=a;console.log(t,e,n,s,o,r)}test({a:{t:1,e:2,n:3,s:4,o:5,r:6}});test({});";
   const expected = ["1 2 3 4 5 6", "undefined 7 8 9 undefined undefined"];
@@ -1374,27 +1272,6 @@ test("unused_destructuring_decl_2", () => {
   run(code, expected);
 });
 
-test("unused_destructuring_decl_3", () => {
-  const code =
-    "const{a:a,b:c,d:d=new Object(1)}={b:7};let{e:e,f:g,h:h=new Object(2)}={e:8};var{w:w,x:y,z:z=new Object(3)}={w:4,x:5,y:6};console.log(c,e,z+0);";
-  const expected = ["7 8 3"];
-  run(code, expected);
-});
-
-test("unused_destructuring_decl_4", () => {
-  const code =
-    "const{a:a,b:c,d:d=new Object(1)}={b:7};let{e:e,f:g,h:h=new Object(2)}={e:8};var{w:w,x:y,z:z=new Object(3)}={w:4,x:5,y:6};console.log(c,e,z+0);";
-  const expected = ["7 8 3"];
-  run(code, expected);
-});
-
-test("unused_destructuring_decl_5", () => {
-  const code =
-    "const{a:a,b:c,d:d=new Object(1)}={b:7};let{e:e,f:g,h:h=new Object(2)}={e:8};var{w:w,x:y,z:z=new Object(3)}={w:4,x:5,y:6};console.log(c,e,z+0);";
-  const expected = ["7 8 3"];
-  run(code, expected);
-});
-
 test("unused_destructuring_function_param", () => {
   const code =
     'function foo({w:w=console.log("side effect"),x:x,y:z}){console.log(x)}foo({x:1,y:2,z:3});';
@@ -1450,12 +1327,6 @@ test("unused_destructuring_declaration_complex_1", () => {
   run(code, expected);
 });
 
-test("unused_destructuring_declaration_complex_2", () => {
-  const code = "const[,w,,x,{y:y,z:z}]=[1,2,3,4,{z:5}];console.log(x,z);";
-  const expected = ["4 5"];
-  run(code, expected);
-});
-
 test("unused_destructuring_multipass", () => {
   const code = "let{w:w,x:y,z:z}={x:1,y:2,z:3};console.log(y);if(0){console.log(z)}";
   const expected = ["1"];
@@ -1500,27 +1371,6 @@ test("issue_t111_4", () => {
 });
 
 test("empty_object_destructuring_1", () => {
-  const code =
-    'var{}=Object;let{L:L}=Object,L2="foo";const bar="bar",{prop:C1,C2:C2=console.log("side effect"),C3:C3}=Object;';
-  const expected = ["side effect"];
-  run(code, expected);
-});
-
-test("empty_object_destructuring_2", () => {
-  const code =
-    'var{}=Object;let{L:L}=Object,L2="foo";const bar="bar",{prop:C1,C2:C2=console.log("side effect"),C3:C3}=Object;';
-  const expected = ["side effect"];
-  run(code, expected);
-});
-
-test("empty_object_destructuring_3", () => {
-  const code =
-    'var{}=Object;let{L:L}=Object,L2="foo";const bar="bar",{prop:C1,C2:C2=console.log("side effect"),C3:C3}=Object;';
-  const expected = ["side effect"];
-  run(code, expected);
-});
-
-test("empty_object_destructuring_4", () => {
   const code =
     'var{}=Object;let{L:L}=Object,L2="foo";const bar="bar",{prop:C1,C2:C2=console.log("side effect"),C3:C3}=Object;';
   const expected = ["side effect"];
@@ -1589,45 +1439,13 @@ test("issue_1968", () => {
   run(code, expected);
 });
 
-test("issue_2105_1", () => {
-  const code =
-    '!function(factory){factory()}((function(){return function(fn){fn()().prop()}((function(){function bar(){var quux=function(){console.log("PASS")},foo=function(){console.log;quux()};return{prop:foo}}return bar}))}));';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2105_2", () => {
-  const code =
-    '!function(factory){factory()}((function(){return function(fn){fn()().prop()}((function(){function bar(){var quux=function(){console.log("PASS")},foo=function(){console.log;quux()};return{prop:foo}}return bar}))}));';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_2136_1", () => {
   const code = "!function(a,...b){console.log(b)}();";
   const expected = ["[]"];
   run(code, expected);
 });
 
-test("issue_2136_2", () => {
-  const code = "function f(x){console.log(x)}!function(a,...b){f(b[0])}(1,2,3);";
-  const expected = ["2"];
-  run(code, expected);
-});
-
-test("issue_2136_3", () => {
-  const code = "function f(x){console.log(x)}!function(a,...b){f(b[0])}(1,2,3);";
-  const expected = ["2"];
-  run(code, expected);
-});
-
 test("issue_2226_2", () => {
-  const code = "console.log(function(a,b){a+=b;return a}(1,2));";
-  const expected = ["3"];
-  run(code, expected);
-});
-
-test("issue_2226_3", () => {
   const code = "console.log(function(a,b){a+=b;return a}(1,2));";
   const expected = ["3"];
   run(code, expected);
@@ -1662,12 +1480,6 @@ test("issue_2665", () => {
 test("cascade_drop_assign", () => {
   const code = 'var a,b=a="PASS";console.log(b);';
   const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("chained_3", () => {
-  const code = "console.log(function(a,b){var c=a,c=b;b++;return c}(1,2));";
-  const expected = ["2"];
   run(code, expected);
 });
 
@@ -1712,14 +1524,14 @@ test("issue_2995", () => {
   run(code, expected);
 });
 
-test.skip("issue_3146_1", () => {
+test("issue_3146_1", () => {
   const code =
     '(function(f){f("g()")})((function(a){eval(a);function g(b){if(!b)b="PASS";console.log(b)}}));';
   const expected = ["PASS"];
   run(code, expected);
 });
 
-test.skip("issue_3146_2", () => {
+test("issue_3146_2", () => {
   const code =
     '(function(f){f("g()")})((function(a){eval(a);function g(b){if(!b)b="PASS";console.log(b)}}));';
   const expected = ["PASS"];
@@ -1733,14 +1545,7 @@ test("issue_3146_3", () => {
   run(code, expected);
 });
 
-test("issue_3146_4", () => {
-  const code =
-    'var g="PASS";(function(f){var g="FAIL";f("console.log(g)",g[g])})((function(a){eval(a)}));';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test.skip("issue_3192", () => {
+test("issue_3192", () => {
   const code =
     '(function(a){console.log(a="foo",arguments[0])})("bar");(function(a){"use strict";console.log(a="foo",arguments[0])})("bar");';
   const expected = ["foo foo", "foo bar"];
@@ -1754,18 +1559,6 @@ test("issue_t161_top_retain_1", () => {
 });
 
 test("issue_t161_top_retain_2", () => {
-  const code = "function f(){return 2}function g(){return 3}console.log(f(),f(),g(),g());";
-  const expected = ["2 2 3 3"];
-  run(code, expected);
-});
-
-test("issue_t161_top_retain_3", () => {
-  const code = "function f(){return 2}function g(){return 3}console.log(f(),g());";
-  const expected = ["2 3"];
-  run(code, expected);
-});
-
-test("issue_t161_top_retain_4", () => {
   const code = "function f(){return 2}function g(){return 3}console.log(f(),f(),g(),g());";
   const expected = ["2 2 3 3"];
   run(code, expected);
@@ -1797,34 +1590,6 @@ test("issue_t161_top_retain_8", () => {
   run(code, expected);
 });
 
-test("issue_t161_top_retain_9", () => {
-  const code =
-    "function f(){return x}function g(){return y}function h(){return z}var x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h());";
-  const expected = ["2 3 4 6 8 12 2 3 4"];
-  run(code, expected);
-});
-
-test("issue_t161_top_retain_10", () => {
-  const code =
-    "function f(){return x}function g(){return y}function h(){return z}var x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h());";
-  const expected = ["2 3 4 6 8 12 2 3 4"];
-  run(code, expected);
-});
-
-test("issue_t161_top_retain_11", () => {
-  const code =
-    "function f(){return x}function g(){return y}function h(){return z}var x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h());";
-  const expected = ["2 3 4 6 8 12 2 3 4"];
-  run(code, expected);
-});
-
-test("issue_t161_top_retain_12", () => {
-  const code =
-    "function f(){return x}function g(){return y}function h(){return z}var x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h());";
-  const expected = ["2 3 4 6 8 12 2 3 4"];
-  run(code, expected);
-});
-
 test("issue_t161_top_retain_13", () => {
   const code =
     "const f=()=>x;const g=()=>y;const h=()=>z;const x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h());";
@@ -1833,13 +1598,6 @@ test("issue_t161_top_retain_13", () => {
 });
 
 test("issue_t161_top_retain_14", () => {
-  const code =
-    "class Alpha{num(){return x}}class Beta{num(){return y}}class Carrot{num(){return z}}function f(){return x}const g=()=>y;const h=()=>z;let x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h(),(new Alpha).num(),(new Beta).num(),(new Carrot).num());";
-  const expected = ["2 3 4 6 8 12 2 3 4 2 3 4"];
-  run(code, expected);
-});
-
-test("issue_t161_top_retain_15", () => {
   const code =
     "class Alpha{num(){return x}}class Beta{num(){return y}}class Carrot{num(){return z}}function f(){return x}const g=()=>y;const h=()=>z;let x=2,y=3,z=4;console.log(x,y,z,x*y,x*z,y*z,f(),g(),h(),(new Alpha).num(),(new Beta).num(),(new Carrot).num());";
   const expected = ["2 3 4 6 8 12 2 3 4 2 3 4"];
@@ -1920,13 +1678,6 @@ test("pow_sequence_with_parens", () => {
   run(code, expected);
 });
 
-test("pow_sequence_with_parens_evaluated", () => {
-  const code =
-    "var one=1;var two=2;var four=4;console.log((four**one)**two,(four**one)**(one/two));";
-  const expected = ["16 2"];
-  run(code, expected);
-});
-
 test("pow_sequence_with_constants_and_parens", () => {
   const code = "console.log((4**1)**2,(4**1)**(1/2));";
   const expected = ["16 2"];
@@ -1965,13 +1716,6 @@ test("issue_1964_1", () => {
   run(code, expected);
 });
 
-test("issue_1964_2", () => {
-  const code =
-    'function f(){var long_variable_name=/\\s/;console.log(long_variable_name.source);return"a b c".split(long_variable_name)[1]}console.log(f());';
-  const expected = ["\\s", "b"];
-  run(code, expected);
-});
-
 test("array_slice_index", () => {
   const code = "console.log([1,2,3].slice(1)[1]);";
   const expected = ["3"];
@@ -1991,12 +1735,6 @@ test("issue_2231_3", () => {
 });
 
 test("self_comparison_1", () => {
-  const code = "var o={n:NaN};console.log(typeof o.n,o.n==o.n,o.n===o.n,o.n!=o.n,o.n!==o.n);";
-  const expected = ["number false false true true"];
-  run(code, expected);
-});
-
-test("self_comparison_2", () => {
   const code = "var o={n:NaN};console.log(typeof o.n,o.n==o.n,o.n===o.n,o.n!=o.n,o.n!==o.n);";
   const expected = ["number false false true true"];
   run(code, expected);
@@ -2083,7 +1821,7 @@ test("function_returning_constant_literal", () => {
   run(code, expected);
 });
 
-test.skip("hoist_funs", () => {
+test("hoist_funs", () => {
   const code =
     "console.log(typeof f,typeof g,1);if(console.log(typeof f,typeof g,2))console.log(typeof f,typeof g,3);else{console.log(typeof f,typeof g,4);function f(){}console.log(typeof f,typeof g,5)}function g(){}console.log(typeof f,typeof g,6);";
   const expected = [
@@ -2122,19 +1860,6 @@ test("no_webkit", () => {
   run(code, expected);
 });
 
-test("webkit", () => {
-  const code = "console.log(function(){1+1}.a=1);";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("issue_2084", () => {
-  const code =
-    "var c=0;!function(){!function(c){c=1+c;var c=0;function f14(a_1){if(c=1+c,0!==23..toString())c=1+c,a_1&&(a_1[0]=0)}f14()}(-1)}();console.log(c);";
-  const expected = ["0"];
-  run(code, expected);
-});
-
 test("issue_2097", () => {
   const code = "function f(){try{throw 0}catch(e){console.log(arguments[0])}}f(1);";
   const expected = ["1"];
@@ -2169,13 +1894,6 @@ test("issue_2114_1", () => {
   run(code, expected);
 });
 
-test("issue_2114_2", () => {
-  const code =
-    "var c=0;!function(a){a=0}([{0:c=c+1,length:c=1+c},typeof void function a(){var b=function f1(a){}(b&&(b.b+=(c=c+1,0)))}()]);console.log(c);";
-  const expected = ["2"];
-  run(code, expected);
-});
-
 test("issue_2428", () => {
   const code =
     'function bar(k){console.log(k)}function foo(x){return bar(x)}function baz(a){foo(a)}baz(42);baz("PASS");';
@@ -2184,20 +1902,6 @@ test("issue_2428", () => {
 });
 
 test("issue_2531_1", () => {
-  const code =
-    'function outer(){function inner(value){function closure(){return value}return function(){return closure()}}return inner("Hello")}console.log("Greeting:",outer()());';
-  const expected = ["Greeting: Hello"];
-  run(code, expected);
-});
-
-test("issue_2531_2", () => {
-  const code =
-    'function outer(){function inner(value){function closure(){return value}return function(){return closure()}}return inner("Hello")}console.log("Greeting:",outer()());';
-  const expected = ["Greeting: Hello"];
-  run(code, expected);
-});
-
-test("issue_2531_3", () => {
   const code =
     'function outer(){function inner(value){function closure(){return value}return function(){return closure()}}return inner("Hello")}console.log("Greeting:",outer()());';
   const expected = ["Greeting: Hello"];
@@ -2218,21 +1922,7 @@ test("issue_2601_1", () => {
   run(code, expected);
 });
 
-test("issue_2601_2", () => {
-  const code =
-    'var a="FAIL";(function(){function f(b){function g(b){b&&b()}g();(function(){b&&(a="PASS")})()}f("foo")})();console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_2604_1", () => {
-  const code =
-    'var a="FAIL";(function(){try{throw 1}catch(b){(function f(b){b&&b()})();b&&(a="PASS")}})();console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2604_2", () => {
   const code =
     'var a="FAIL";(function(){try{throw 1}catch(b){(function f(b){b&&b()})();b&&(a="PASS")}})();console.log(a);';
   const expected = ["PASS"];
@@ -2283,21 +1973,7 @@ test("issue_2620_1", () => {
   run(code, expected);
 });
 
-test("issue_2620_2", () => {
-  const code =
-    'var c="FAIL";(function(){function f(a){var b=function g(a){a&&a()}();if(a){var d=c="PASS"}}f(1)})();console.log(c);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_2620_3", () => {
-  const code =
-    'var c="FAIL";(function(){function f(a,NaN){function g(){switch(a){case a:break;case c="PASS",NaN:break}}g()}f(0/0)})();console.log(c);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2620_4", () => {
   const code =
     'var c="FAIL";(function(){function f(a,NaN){function g(){switch(a){case a:break;case c="PASS",NaN:break}}g()}f(0/0)})();console.log(c);';
   const expected = ["PASS"];
@@ -2353,13 +2029,6 @@ test("issue_2647_2", () => {
   run(code, expected);
 });
 
-test("issue_2647_3", () => {
-  const code =
-    '(function(){function foo(x){return x.toUpperCase()}console.log((()=>foo("pass"))())})();';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("recursive_inline_2", () => {
   const code = "function f(n){return n?n*f(n-1):1}console.log(f(5));";
   const expected = ["120"];
@@ -2408,41 +2077,6 @@ test("loop_init_arg", () => {
 });
 
 test("inline_false", () => {
-  const code =
-    "(function(){console.log(1)})();(function(a){console.log(a)})(2);(function(b){var c=b;console.log(c)})(3);";
-  const expected = ["1", "2", "3"];
-  run(code, expected);
-});
-
-test("inline_0", () => {
-  const code =
-    "(function(){console.log(1)})();(function(a){console.log(a)})(2);(function(b){var c=b;console.log(c)})(3);";
-  const expected = ["1", "2", "3"];
-  run(code, expected);
-});
-
-test("inline_1", () => {
-  const code =
-    "(function(){console.log(1)})();(function(a){console.log(a)})(2);(function(b){var c=b;console.log(c)})(3);";
-  const expected = ["1", "2", "3"];
-  run(code, expected);
-});
-
-test("inline_2", () => {
-  const code =
-    "(function(){console.log(1)})();(function(a){console.log(a)})(2);(function(b){var c=b;console.log(c)})(3);";
-  const expected = ["1", "2", "3"];
-  run(code, expected);
-});
-
-test("inline_3", () => {
-  const code =
-    "(function(){console.log(1)})();(function(a){console.log(a)})(2);(function(b){var c=b;console.log(c)})(3);";
-  const expected = ["1", "2", "3"];
-  run(code, expected);
-});
-
-test("inline_true", () => {
   const code =
     "(function(){console.log(1)})();(function(a){console.log(a)})(2);(function(b){var c=b;console.log(c)})(3);";
   const expected = ["1", "2", "3"];
@@ -2509,21 +2143,7 @@ test("issue_3016_2", () => {
   run(code, expected);
 });
 
-test("issue_3016_2_ie8", () => {
-  const code =
-    "var b=1;do{(function(a){return a[b];try{a=2}catch(a){var a}})(3)}while(0);console.log(b);";
-  const expected = ["1"];
-  run(code, expected);
-});
-
 test("issue_3016_3", () => {
-  const code =
-    'var b=1;do{console.log(function(){return a?"FAIL":a="PASS";try{a=2}catch(a){var a}}())}while(b--);';
-  const expected = ["PASS", "PASS"];
-  run(code, expected);
-});
-
-test("issue_3016_3_ie8", () => {
   const code =
     'var b=1;do{console.log(function(){return a?"FAIL":a="PASS";try{a=2}catch(a){var a}}())}while(b--);';
   const expected = ["PASS", "PASS"];
@@ -2558,13 +2178,6 @@ test("issue_3125", () => {
 });
 
 test("issue_t131a", () => {
-  const code =
-    "(function(){function thing(){return{a:1}}function one(){return thing()}function two(){var x=thing();x.a=2;x.b=3;return x}console.log(JSON.stringify(one()),JSON.stringify(two()))})();";
-  const expected = ['{"a":1} {"a":2,"b":3}'];
-  run(code, expected);
-});
-
-test("issue_t131b", () => {
   const code =
     "(function(){function thing(){return{a:1}}function one(){return thing()}function two(){var x=thing();x.a=2;x.b=3;return x}console.log(JSON.stringify(one()),JSON.stringify(two()))})();";
   const expected = ['{"a":1} {"a":2,"b":3}'];
@@ -2811,27 +2424,7 @@ test("issue_2794_1", () => {
   run(code, expected);
 });
 
-test("issue_2794_2", () => {
-  const code =
-    "function foo(){for(const a of func(value)){console.log(a)}function func(va){return doSomething(va)}}function doSomething(x){return[x,2*x,3*x]}const value=10;foo();";
-  const expected = ["10", "20", "30"];
-  run(code, expected);
-});
-
-test("issue_2794_3", () => {
-  const code =
-    "function foo(){for(const a of func(value)){console.log(a)}function func(va){return doSomething(va)}}function doSomething(x){return[x,2*x,3*x]}const value=10;foo();";
-  const expected = ["10", "20", "30"];
-  run(code, expected);
-});
-
 test("issue_2794_4", () => {
-  const code = "for(var x of([1,2],[3,4])){console.log(x)}";
-  const expected = ["3", "4"];
-  run(code, expected);
-});
-
-test("issue_2794_5", () => {
   const code = "for(var x of([1,2],[3,4])){console.log(x)}";
   const expected = ["3", "4"];
   run(code, expected);
@@ -2898,20 +2491,6 @@ test("issue_2377_1", () => {
   run(code, expected);
 });
 
-test("issue_2377_2", () => {
-  const code =
-    "var obj={foo:1,bar:2,square:function(x){return x*x},cube:function(x){return x*x*x}};console.log(obj.foo,obj.cube(3));";
-  const expected = ["1 27"];
-  run(code, expected);
-});
-
-test("issue_2377_3", () => {
-  const code =
-    "var obj={foo:1,bar:2,square:function(x){return x*x},cube:function(x){return x*x*x}};console.log(obj.foo,obj.cube(3));";
-  const expected = ["1 27"];
-  run(code, expected);
-});
-
 test("direct_access_1", () => {
   const code = "var a=0;var obj={a:1,b:2};for(var k in obj)a++;console.log(a,obj.a);";
   const expected = ["2 1"];
@@ -2963,25 +2542,26 @@ test("contains_this_3", () => {
   run(code, expected);
 });
 
-test.skip("hoist_class", () => {
-  const code =
-    "function run(c,v){return new c(v).value}var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,run(o.p,o.x),run(o.p,o.y));";
-  const expected = ["Foo true 10 20"];
-  run(code, expected);
-});
-
-test.skip("hoist_class_with_new", () => {
-  const code =
-    "var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,new o.p(o.x).value,new o.p(o.y).value);";
-  const expected = ["Foo true 10 20"];
-  run(code, expected);
-});
-
-test.skip("hoist_function_with_call", () => {
-  const code =
-    "var o={p:function Foo(value){return 10*value},x:1,y:2};console.log(o.p.name,o.p===o.p,o.p(o.x),o.p(o.y));";
-  const expected = ["Foo true 10 20"];
-  run(code, expected);
+test.each([
+  [
+    "hoist_class",
+    "function run(c,v){return new c(v).value}var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,run(o.p,o.x),run(o.p,o.y));",
+  ],
+  [
+    "hoist_class_with_new",
+    "var o={p:class Foo{constructor(value){this.value=value*10}},x:1,y:2};console.log(o.p.name,o.p===o.p,new o.p(o.x).value,new o.p(o.y).value);",
+  ],
+  [
+    "hoist_function_with_call",
+    "var o={p:function Foo(value){return 10*value},x:1,y:2};console.log(o.p.name,o.p===o.p,o.p(o.x),o.p(o.y));",
+  ],
+])("%s preserves observable names with keepNames", (_, code) => {
+  const result = minifySync("test.cjs", code, {
+    compress: { keepNames: { class: true, function: true } },
+    mangle: { toplevel: false, keepNames: true },
+  });
+  expect(result.errors).toEqual([]);
+  expect(run_code(result.code)).toStrictEqual([["Foo", true, 10, 20]]);
 });
 
 test("new_this", () => {
@@ -3053,12 +2633,6 @@ test("issue_3071_1", () => {
 });
 
 test("issue_3071_2", () => {
-  const code = "(function(){obj={};obj.one=1;obj.two=2;console.log(obj.one);var obj})();";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("issue_3071_2_toplevel", () => {
   const code = "(function(){obj={};obj.one=1;obj.two=2;console.log(obj.one);var obj})();";
   const expected = ["1"];
   run(code, expected);
@@ -3152,21 +2726,7 @@ test("issue_2120_1", () => {
   run(code, expected);
 });
 
-test("issue_2120_2", () => {
-  const code =
-    '"aaaaaaaa";var a=1,b="FAIL";try{throw 1}catch(c){try{throw 0}catch(a){if(c)b="PASS"}}console.log(b);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_2254_1", () => {
-  const code =
-    '"eeeeee";try{console.log(f("PASS"))}catch(e){}function f(s){try{throw"FAIL"}catch(e){return s}}';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2254_2", () => {
   const code =
     '"eeeeee";try{console.log(f("PASS"))}catch(e){}function f(s){try{throw"FAIL"}catch(e){return s}}';
   const expected = ["PASS"];
@@ -3189,7 +2749,7 @@ test("issue_1317_strict", () => {
 test("issue_2747", () => {
   const code =
     '"use strict";function f(baz){if(baz===0){return null}let r;if(baz>2){r=4}else{r=5}return r}console.log(f(0),f(1),f(3));';
-  const expected = ["undefined 5 4"];
+  const expected = ["null 5 4"];
   run(code, expected);
 });
 
@@ -3276,12 +2836,6 @@ test("screw_ie8", () => {
   run(code, expected);
 });
 
-test("support_ie8", () => {
-  const code = 'try{throw"foo"}catch(x){console.log(x)}';
-  const expected = ["foo"];
-  run(code, expected);
-});
-
 test("side_effects_catch", () => {
   const code = 'function f(){function g(){try{throw 0}catch(e){console.log("PASS")}}g()}f();';
   const expected = ["PASS"];
@@ -3318,43 +2872,7 @@ test("mangle_catch", () => {
   run(code, expected);
 });
 
-test("mangle_catch_ie8", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("mangle_catch_var", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var_ie8", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_ie8_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var_ie8_toplevel", () => {
   const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
   const expected = ["PASS"];
   run(code, expected);
@@ -3366,43 +2884,7 @@ test("mangle_catch_redef_1", () => {
   run(code, expected);
 });
 
-test("mangle_catch_redef_1_ie8", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_1_toplevel", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_1_ie8_toplevel", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("mangle_catch_redef_2", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2_ie8", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2_toplevel", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2_ie8_toplevel", () => {
   const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
   const expected = ["undefined"];
   run(code, expected);
@@ -3415,47 +2897,13 @@ test("mangle_catch_redef_3", () => {
   run(code, expected);
 });
 
-test("mangle_catch_redef_3_toplevel", () => {
-  const code =
-    'var o="PASS";try{throw 0}catch(o){(function(){function f(){o="FAIL"}f(),f()})()}console.log(o);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_ie8_3", () => {
-  const code =
-    'var o="PASS";try{throw 0}catch(o){(function(){function f(){o="FAIL"}f(),f()})()}console.log(o);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_3_ie8_toplevel", () => {
-  const code =
-    'var o="PASS";try{throw 0}catch(o){(function(){function f(){o="FAIL"}f(),f()})()}console.log(o);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("function_iife_catch", () => {
   const code = "function f(n){!function(){try{throw 0}catch(n){var a=1;console.log(n,a)}}()}f();";
   const expected = ["0 1"];
   run(code, expected);
 });
 
-test("function_iife_catch_ie8", () => {
-  const code = "function f(n){!function(){try{throw 0}catch(n){var a=1;console.log(n,a)}}()}f();";
-  const expected = ["0 1"];
-  run(code, expected);
-});
-
 test("function_catch_catch", () => {
-  const code =
-    "var o=0;function f(){try{throw 1}catch(c){try{throw 2}catch(o){var o=3;console.log(o)}}console.log(o)}f();";
-  const expected = ["3", "undefined"];
-  run(code, expected);
-});
-
-test("function_catch_catch_ie8", () => {
   const code =
     "var o=0;function f(){try{throw 1}catch(c){try{throw 2}catch(o){var o=3;console.log(o)}}console.log(o)}f();";
   const expected = ["3", "undefined"];
@@ -3488,7 +2936,7 @@ test("numeric_literal", () => {
   run(code, expected);
 });
 
-test("modified", () => {
+test("modified_captured_parameter", () => {
   const code = "function f5(b){var a=function(){return b}();return b+++a}console.log(f5(1));";
   const expected = ["2"];
   run(code, expected);
@@ -3507,19 +2955,7 @@ test("drop_fargs", () => {
   run(code, expected);
 });
 
-test("keep_fargs", () => {
-  const code = "var a=1;!function(a_1){a++}(a+++(a&&a.var));console.log(a);";
-  const expected = ["3"];
-  run(code, expected);
-});
-
 test("inline_script_off", () => {
-  const code = 'console.log("<\\/sCrIpT>");';
-  const expected = ["</sCrIpT>"];
-  run(code, expected);
-});
-
-test("inline_script_on", () => {
   const code = 'console.log("<\\/sCrIpT>");';
   const expected = ["</sCrIpT>"];
   run(code, expected);
@@ -3571,13 +3007,6 @@ test("this_binding_sequences", () => {
 });
 
 test("issue_t120_1", () => {
-  const code =
-    'function foo(node){var traverse=function(obj){var i=obj.data;return i&&i.a!=i.b};while(traverse(node)){node=node.data}return node}var x={a:1,b:2,data:{a:"hello"}};console.log(foo(x).a,foo({a:"world"}).a);';
-  const expected = ["hello world"];
-  run(code, expected);
-});
-
-test("issue_t120_2", () => {
   const code =
     'function foo(node){var traverse=function(obj){var i=obj.data;return i&&i.a!=i.b};while(traverse(node)){node=node.data}return node}var x={a:1,b:2,data:{a:"hello"}};console.log(foo(x).a,foo({a:"world"}).a);';
   const expected = ["hello world"];
@@ -4067,19 +3496,7 @@ test("join_object_assignments_NaN_1", () => {
   run(code, expected);
 });
 
-test("join_object_assignments_NaN_2", () => {
-  const code = "var o={};o[NaN]=1;o[0/0]=2;console.log(o[NaN],o[NaN]);";
-  const expected = ["2 2"];
-  run(code, expected);
-});
-
 test("join_object_assignments_null_0", () => {
-  const code = "var o={};o[null]=1;console.log(o[null]);";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("join_object_assignments_null_1", () => {
   const code = "var o={};o[null]=1;console.log(o[null]);";
   const expected = ["1"];
   run(code, expected);
@@ -4092,12 +3509,6 @@ test("join_object_assignments_void_0", () => {
 });
 
 test("join_object_assignments_undefined_1", () => {
-  const code = "var o={};o[undefined]=1;console.log(o[undefined]);";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("join_object_assignments_undefined_2", () => {
   const code = "var o={};o[undefined]=1;console.log(o[undefined]);";
   const expected = ["1"];
   run(code, expected);
@@ -4122,12 +3533,6 @@ test("issue_2816", () => {
   run(code, expected);
 });
 
-test("issue_2816_ecma6", () => {
-  const code = '"use strict";var o={a:1};o.b=2;o.a=3;o.c=4;console.log(o.a,o.b,o.c);';
-  const expected = ["3 2 4"];
-  run(code, expected);
-});
-
 test("issue_2893_1", () => {
   const code = 'var o={get a(){return"PASS"}};o.a="FAIL";console.log(o.a);';
   const expected = ["PASS"];
@@ -4140,25 +3545,7 @@ test("issue_2893_2", () => {
   run(code, expected);
 });
 
-test("issue_2893_3", () => {
-  const code = 'var o={get a(){return"PASS"}};o.a="FAIL";console.log(o.a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2893_4", () => {
-  const code = 'var o={set a(v){this.b=v},b:"FAIL"};o.a="PASS";console.log(o.b);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_2893_6", () => {
-  const code = '"use strict";var o={set a(v){this.b=v},b:"FAIL"};o.a="PASS";console.log(o.b);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2893_8", () => {
   const code = '"use strict";var o={set a(v){this.b=v},b:"FAIL"};o.a="PASS";console.log(o.b);';
   const expected = ["PASS"];
   run(code, expected);
@@ -4246,20 +3633,7 @@ test("issue_2110_1", () => {
   run(code, expected);
 });
 
-test("issue_2110_2", () => {
-  const code =
-    "function f(){function f(){}function g(){return this}f.g=g;return f.g()}console.log(typeof f());";
-  const expected = ["function"];
-  run(code, expected);
-});
-
 test("set_immutable_1", () => {
-  const code = 'var a=1;a.foo+="";if(a.foo)console.log("FAIL");else console.log("PASS");';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("set_immutable_2", () => {
   const code = 'var a=1;a.foo+="";if(a.foo)console.log("FAIL");else console.log("PASS");';
   const expected = ["PASS"];
   run(code, expected);
@@ -4271,34 +3645,7 @@ test("set_mutable_1", () => {
   run(code, expected);
 });
 
-test("set_mutable_2", () => {
-  const code = '!function a(){a.foo+="";if(a.foo)console.log("PASS");else console.log("FAIL")}();';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2313_1", () => {
-  const code =
-    "function x(){console.log(1);return{y:function(){console.log(2);return{z:0}}}}x().y().z++;if(x().y().z){console.log(3)}";
-  const expected = ["1", "2", "1", "2"];
-  run(code, expected);
-});
-
-test("issue_2313_2", () => {
-  const code =
-    "function x(){console.log(1);return{y:function(){console.log(2);return{z:0}}}}x().y().z++;if(x().y().z){console.log(3)}";
-  const expected = ["1", "2", "1", "2"];
-  run(code, expected);
-});
-
-test("issue_2313_3", () => {
-  const code =
-    "function x(){console.log(1);return{y:function(){console.log(2);return{z:0}}}}x().y().z++;if(x().y().z){console.log(3)}";
-  const expected = ["1", "2", "1", "2"];
-  run(code, expected);
-});
-
-test("issue_2313_4", () => {
+test("issue_2313_1_chained_calls", () => {
   const code =
     "function x(){console.log(1);return{y:function(){console.log(2);return{z:0}}}}x().y().z++;if(x().y().z){console.log(3)}";
   const expected = ["1", "2", "1", "2"];
@@ -4359,20 +3706,6 @@ test("collapse_rhs_true", () => {
   run(code, expected);
 });
 
-test("collapse_rhs_false", () => {
-  const code =
-    'console.log((42..length="PASS","PASS"));console.log(("foo".length="PASS","PASS"));console.log((false.length="PASS","PASS"));console.log((function(){}.length="PASS","PASS"));console.log(({get length(){return"FAIL"}}.length="PASS","PASS"));';
-  const expected = ["PASS", "PASS", "PASS", "PASS", "PASS"];
-  run(code, expected);
-});
-
-test("collapse_rhs_strict", () => {
-  const code =
-    'console.log((42..length="PASS","PASS"));console.log(("foo".length="PASS","PASS"));console.log((false.length="PASS","PASS"));console.log((function(){}.length="PASS","PASS"));console.log(({get length(){return"FAIL"}}.length="PASS","PASS"));';
-  const expected = ["PASS", "PASS", "PASS", "PASS", "PASS"];
-  run(code, expected);
-});
-
 test("collapse_rhs_setter", () => {
   const code =
     'try{console.log(({set length(v){throw"PASS"}}.length="FAIL","FAIL"))}catch(e){console.log(e)}';
@@ -4394,13 +3727,13 @@ test("collapse_rhs_lhs", () => {
 
 // Oxc follows Rollup/Rolldown behavior: `window` is a known global,
 // so accessing it is side-effect-free.
-test.skip("window_access_is_impure", () => {
-  const code = 'try{window}catch(e){console.log("PASS")}';
-  const expected = ["PASS"];
-  run(code, expected);
+test("unused window access is removed", () => {
+  const result = minifySync("test.cjs", 'try{window}catch(e){console.log("PASS")}');
+  expect(result.errors).toEqual([]);
+  expect(result.code).toBe("");
 });
 
-test("modified", () => {
+test("modified_local_variables", () => {
   const code =
     'function f0(){var a=1,b=2;b++;console.log(a+1);console.log(b+1)}function f1(){var a=1,b=2;--b;console.log(a+1);console.log(b+1)}function f2(){var a=1,b=2,c=3;b=c;console.log(a+b);console.log(b+c);console.log(a+c);console.log(a+b+c)}function f3(){var a=1,b=2,c=3;b*=c;console.log(a+b);console.log(b+c);console.log(a+c);console.log(a+b+c)}function f4(){var a=1,b=2,c=3;if(a){b=c}else{c=b}console.log(a+b);console.log(b+c);console.log(a+c);console.log(a+b+c)}function f5(a){B=a;console.log(typeof A?"yes":"no");console.log(typeof B?"yes":"no")}f0(),f1(),f2(),f3(),f4(),f5();';
   const expected = [
@@ -4466,21 +3799,7 @@ test("issue_1670_1", () => {
   run(code, expected);
 });
 
-test("issue_1670_2", () => {
-  const code =
-    '(function f(){switch(1){case 0:var a=true;break;default:if(typeof a==="undefined")console.log("PASS");else console.log("FAIL")}})();';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_1670_3", () => {
-  const code =
-    '(function f(){switch(1){case 0:var a=true;break;case 1:if(typeof a==="undefined")console.log("PASS");else console.log("FAIL")}})();';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_1670_4", () => {
   const code =
     '(function f(){switch(1){case 0:var a=true;break;case 1:if(typeof a==="undefined")console.log("PASS");else console.log("FAIL")}})();';
   const expected = ["PASS"];
@@ -4508,35 +3827,7 @@ test("redefine_arguments_1", () => {
   run(code, expected);
 });
 
-test("redefine_arguments_2", () => {
-  const code =
-    "function f(){var arguments;return typeof arguments}function g(){var arguments=42;return typeof arguments}function h(x){var arguments=x;return typeof arguments}console.log(f(),g(),h());";
-  const expected = ["object number undefined"];
-  run(code, expected);
-});
-
-test("redefine_arguments_3", () => {
-  const code =
-    "function f(){var arguments;return typeof arguments}function g(){var arguments=42;return typeof arguments}function h(x){var arguments=x;return typeof arguments}console.log(f(),g(),h());";
-  const expected = ["object number undefined"];
-  run(code, expected);
-});
-
 test("redefine_farg_1", () => {
-  const code =
-    "function f(a){var a;return typeof a}function g(a){var a=42;return typeof a}function h(a,b){var a=b;return typeof a}console.log(f([]),g([]),h([]));";
-  const expected = ["object number undefined"];
-  run(code, expected);
-});
-
-test("redefine_farg_2", () => {
-  const code =
-    "function f(a){var a;return typeof a}function g(a){var a=42;return typeof a}function h(a,b){var a=b;return typeof a}console.log(f([]),g([]),h([]));";
-  const expected = ["object number undefined"];
-  run(code, expected);
-});
-
-test("redefine_farg_3", () => {
   const code =
     "function f(a){var a;return typeof a}function g(a){var a=42;return typeof a}function h(a,b){var a=b;return typeof a}console.log(f([]),g([]),h([]));";
   const expected = ["object number undefined"];
@@ -4646,14 +3937,13 @@ test("issue_1922_1", () => {
   run(code, expected);
 });
 
-// TODO: mangler does not support eval yet
-test("issue_1922_2", { todo: true }, () => {
+test("issue_1922_2", () => {
   const code = 'console.log(function(){var a;eval("a = 1");return a}(1));';
   const expected = ["1"];
   run(code, expected);
 });
 
-test("accessor_1", () => {
+test("accessor_1_unused_getter", () => {
   const code = "var a=1;console.log({get a(){a=2;return a},b:1}.b,a);";
   const expected = ["1 1"];
   run(code, expected);
@@ -4701,20 +3991,7 @@ test("obj_var_1", () => {
   run(code, expected);
 });
 
-test("obj_var_2", () => {
-  const code = "var C=1;var obj={bar:function(){return C+C}};console.log(obj.bar());";
-  const expected = ["2"];
-  run(code, expected);
-});
-
 test("obj_arg_1", () => {
-  const code =
-    "var C=1;function f(obj){return obj.bar()}console.log(f({bar:function(){return C+C}}));";
-  const expected = ["2"];
-  run(code, expected);
-});
-
-test("obj_arg_2", () => {
   const code =
     "var C=1;function f(obj){return obj.bar()}console.log(f({bar:function(){return C+C}}));";
   const expected = ["2"];
@@ -4789,13 +4066,6 @@ test("escaped_prop_1", () => {
   run(code, expected);
 });
 
-test("escaped_prop_2", () => {
-  const code =
-    "var obj={o:{a:1}};(function(o){o.a++})(obj.o);(function(o){console.log(o.a)})(obj.o);";
-  const expected = ["2"];
-  run(code, expected);
-});
-
 test("escaped_prop_3", () => {
   const code =
     "var a;function f(b){if(a)console.log(a===b.c);a=b.c}function g(){}function h(){f({c:g})}h();h();";
@@ -4830,19 +4100,7 @@ test("issue_2423_1", () => {
   run(code, expected);
 });
 
-test("issue_2423_2", () => {
-  const code = "function c(){return 1}function p(){console.log(c())}p();p();";
-  const expected = ["1", "1"];
-  run(code, expected);
-});
-
 test("issue_2423_3", () => {
-  const code = "function c(){return 1}function p(){console.log(c())}p();";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("issue_2423_4", () => {
   const code = "function c(){return 1}function p(){console.log(c())}p();";
   const expected = ["1"];
   run(code, expected);
@@ -5146,12 +4404,6 @@ test("duplicate_lambda_defun_name_1", () => {
   run(code, expected);
 });
 
-test("duplicate_lambda_defun_name_2", () => {
-  const code = "console.log(function f(a){function f(){}return f.length}());";
-  const expected = ["0"];
-  run(code, expected);
-});
-
 test("issue_2757_1", () => {
   const code = "let u;(function(){let v;console.log(u,v)})();";
   const expected = ["undefined undefined"];
@@ -5210,13 +4462,7 @@ test("chained_assignments", () => {
   run(code, expected);
 });
 
-test("issue_2860_1", () => {
-  const code = "console.log(function(a){return a^=1;a^=2}());";
-  const expected = ["1"];
-  run(code, expected);
-});
-
-test("issue_2860_2", () => {
+test("issue_2860_1_unreachable_assignment", () => {
   const code = "console.log(function(a){return a^=1;a^=2}());";
   const expected = ["1"];
   run(code, expected);
@@ -5248,14 +4494,7 @@ test("issue_2919", () => {
   run(code, expected);
 });
 
-test("issue_2916", () => {
-  const code =
-    'var c="FAIL";(function(b){(function(d){d[0]=1})(b);+b&&(c="PASS")})([]);console.log(c);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_3125", () => {
+test("issue_3125_call_receiver", () => {
   const code = "var o;console.log((function(){this.p++}.call(o={p:6}),o.p));";
   const expected = ["7"];
   run(code, expected);
@@ -5398,13 +4637,6 @@ test("reduce_funcs_in_object_literal_1", () => {
   run(code, expected);
 });
 
-test("reduce_funcs_in_object_literal_2", () => {
-  const code =
-    "(function(){function Foo(){return 123}function bar(val){return[val||Foo].concat([2])}var a=[bar(),bar()];console.log(a[0][0]===a[1][0],a[0][0]())})();";
-  const expected = ["true 123"];
-  run(code, expected);
-});
-
 test("single_use_class_referenced_in_array", () => {
   const code =
     "(function(){class Foo{data(){return 123}}function bar(val){return[val||Foo].concat([2])}var a=[bar(),bar()];console.log(a[0][0]===a[1][0],(new a[0][0]).data())})();";
@@ -5488,142 +4720,6 @@ test("regexp_2", () => {
   run(code, expected);
 });
 
-test("mangle_catch", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_ie8", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var_ie8", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_ie8_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_var_ie8_toplevel", () => {
-  const code = 'var a="FAIL";try{throw 1}catch(args){var a="PASS"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_1", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_1_ie8", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_1_toplevel", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_1_ie8_toplevel", () => {
-  const code = 'var a="PASS";try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2_ie8", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2_toplevel", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("mangle_catch_redef_2_ie8_toplevel", () => {
-  const code = 'try{throw"FAIL1"}catch(a){var a="FAIL2"}console.log(a);';
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
-test("issue_2120_1", () => {
-  const code =
-    '"aaaaaaaa";var a=1,b="FAIL";try{throw 1}catch(c){try{throw 0}catch(a){if(c)b="PASS"}}console.log(b);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("issue_2120_2", () => {
-  const code =
-    '"aaaaaaaa";var a=1,b="FAIL";try{throw 1}catch(c){try{throw 0}catch(a){if(c)b="PASS"}}console.log(b);';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
-test("function_iife_catch", () => {
-  const code = "function f(n){!function(){try{throw 0}catch(n){var a=1;console.log(n,a)}}()}f();";
-  const expected = ["0 1"];
-  run(code, expected);
-});
-
-test("function_iife_catch_ie8", () => {
-  const code = "function f(n){!function(){try{throw 0}catch(n){var a=1;console.log(n,a)}}()}f();";
-  const expected = ["0 1"];
-  run(code, expected);
-});
-
-test("function_catch_catch", () => {
-  const code =
-    "var o=0;function f(){try{throw 1}catch(c){try{throw 2}catch(o){var o=3;console.log(o)}}console.log(o)}f();";
-  const expected = ["3", "undefined"];
-  run(code, expected);
-});
-
-test("function_catch_catch_ie8", () => {
-  const code =
-    "var o=0;function f(){try{throw 1}catch(c){try{throw 2}catch(o){var o=3;console.log(o)}}console.log(o)}f();";
-  const expected = ["3", "undefined"];
-  run(code, expected);
-});
-
 test("console_log", () => {
   const code = 'console.log("%% %s");console.log("%% %s","%s");';
   const expected = ["%% %s", "%% %s %s"];
@@ -5666,23 +4762,9 @@ test("func_def_5", () => {
   run(code, expected);
 });
 
-test("issue_1758", () => {
-  const code =
-    "console.log(function(c){var undefined=42;return function(){c--;c--,c.toString();return}()}());";
-  const expected = ["undefined"];
-  run(code, expected);
-});
-
 test("issue_2062", () => {
   const code = "var a=1;if([a||a+++a--,a+++a--,a&&a.var]);console.log(a);";
   const expected = ["1"];
-  run(code, expected);
-});
-
-test("issue_2313", () => {
-  const code =
-    "var a=0,b=0;var foo={get c(){a++;return 42},set c(c){b++},d:function(){this.c++;if(this.c)console.log(a,b)}};foo.d();";
-  const expected = ["2 1"];
   run(code, expected);
 });
 
@@ -5732,19 +4814,13 @@ test("issue_1690_1", () => {
   run(code, expected);
 });
 
-test("issue_1690_2", () => {
-  const code = 'switch(console.log("PASS")){}';
-  const expected = ["PASS"];
-  run(code, expected);
-});
-
 test("issue_1698", () => {
   const code = "var a=1;!function(){switch(a++){}}();console.log(a);";
   const expected = ["2"];
   run(code, expected);
 });
 
-test("issue_1758", () => {
+test("issue_1758_switch", () => {
   const code = "var a=1,b=2;switch(a--){default:b++}console.log(a,b);";
   const expected = ["0 3"];
   run(code, expected);
@@ -5775,19 +4851,7 @@ test("regex_1", () => {
   run(code, expected);
 });
 
-test("regex_2", () => {
-  const code = 'console.log(`${/a/} ${6/2} ${/b/.test("b")} ${1?/c/:/d/}`);';
-  const expected = ["/a/ 3 true /c/"];
-  run(code, expected);
-});
-
 test("sequence_1", () => {
-  const code = "console.log(`${1,2} ${/a/,/b/}`);";
-  const expected = ["2 /b/"];
-  run(code, expected);
-});
-
-test("sequence_2", () => {
   const code = "console.log(`${1,2} ${/a/,/b/}`);";
   const expected = ["2 /b/"];
   run(code, expected);

@@ -131,16 +131,15 @@ describe("LSP initialization", () => {
     ).toMatchSnapshot();
   });
 
-  it.skipIf(
-    // skip this test on Windows due to different not found messages
-    // on linux the message is "No such file or directory"
-    // on windows the message is "The system cannot find the file specified."
-    () => process.platform === "win32",
-  )("should show an error message when configPath points to an invalid config", async () => {
-    expect(
-      await initializationMessagesFixture(FIXTURES_DIR, "invalid-custom-config-path/test.ts", {
-        configPath: "./not-found.json",
-      }),
-    ).toMatchSnapshot();
+  it("reports a missing configPath as a file-not-found error", async () => {
+    const messages = await initializationMessagesFixture(
+      FIXTURES_DIR,
+      "invalid-custom-config-path/test.ts",
+      { configPath: "./not-found.json" },
+    );
+    expect(messages).toContain(
+      "[0] type=1\nFailed to parse config <cwd>/test/lsp/init/fixtures/invalid-custom-config-path/not-found.json",
+    );
+    expect(messages).toContain("kind: NotFound");
   });
 });

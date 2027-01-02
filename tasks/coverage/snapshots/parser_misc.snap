@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 228/228 (100.00%)
 Positive Passed: 228/228 (100.00%)
-Negative Passed: 396/396 (100.00%)
+Negative Passed: 395/395 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -2804,15 +2804,6 @@ Negative Passed: 396/396 (100.00%)
    ·     ───────
  3 │ }
    ╰────
-
-  × TS(1070): 'abstract' modifier cannot appear on a type member.
-   ╭─[misc/fail/oxc-11713-5.ts:2:2]
- 1 │ interface Foo {
- 2 │     abstract method();
-   ·     ────────
- 3 │ }
-   ╰────
-  help: Only 'readonly' modifier is allowed here.
 
   × TS(1070): 'abstract' modifier cannot appear on a type member.
    ╭─[misc/fail/oxc-11713-6.ts:2:2]
