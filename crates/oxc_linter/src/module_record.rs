@@ -648,6 +648,25 @@ impl ModuleRecord {
         loaded_modules.get(key).map(|weak| Weak::upgrade(weak).unwrap())
     }
 
+    /// Specifiers this module re-exports from or imports as a namespace object.
+    ///
+    /// `import { x } from './a'; export { x }` counts as a re-export from `./a`, because the parser
+    /// turns it into an indirect export.
+    pub(crate) fn reexport_and_namespace_specifiers(&self) -> FxHashSet<&str> {
+        self.indirect_export_entries
+            .iter()
+            .chain(&self.star_export_entries)
+            .filter_map(|entry| entry.module_request.as_ref())
+            .chain(
+                self.import_entries
+                    .iter()
+                    .filter(|entry| entry.import_name.is_namespace_object())
+                    .map(|entry| &entry.module_request),
+            )
+            .map(NameSpan::name)
+            .collect()
+    }
+
     pub(crate) fn exported_bindings_from_star_export(
         &self,
     ) -> &FxHashMap<PathBuf, Vec<CompactStr>> {

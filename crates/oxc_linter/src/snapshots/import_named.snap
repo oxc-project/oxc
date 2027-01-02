@@ -85,6 +85,13 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Does "es6-module" have the export "baz"?
 
+  ⚠ import(named): named import "lower" not found
+   ╭─[index.js:1:10]
+ 1 │ import { lower, upper } from 'reexporting-package'
+   ·          ─────
+   ╰────
+  help: Does "reexporting-package" have the export "lower"?
+
   ⚠ import(named): named import "bap" not found
    ╭─[index.js:1:20]
  1 │ import { foo, bar, bap } from './re-export-default'

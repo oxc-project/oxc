@@ -396,6 +396,14 @@ fn test() {
     let pass = vec![
         (r#"import "./malformed.js""#, None),
         (r"import * as foo from './empty-folder';", None),
+        (
+            r"import * as pkg from 'reexporting-package'; console.log(pkg.upper, pkg.math.trig.sin);",
+            None,
+        ),
+        (
+            r"import { colors, math } from 'reexporting-package'; console.log(colors.red, math.trig.cos);",
+            None,
+        ),
         (r#"import * as names from "./named-exports"; console.log((names.b).c);"#, None),
         (r#"import * as names from "./named-exports"; console.log(names.a);"#, None),
         (r#"import * as names from "./re-export-names"; console.log(names.foo);"#, None),
@@ -515,6 +523,11 @@ fn test() {
 
     let fail = vec![
         (r"import * as names from './named-exports'; console.log(names.c)", None),
+        (r"import * as pkg from 'reexporting-package'; console.log(pkg.lower);", None),
+        (r"import * as pkg from 'reexporting-package'; console.log(pkg.math.trig.tan);", None),
+        (r"import { math } from 'reexporting-package'; console.log(math.trig.tan);", None),
+        // `colors` is not exported as a namespace, but the package imports one with the same name.
+        (r"import { colors } from 'reexporting-package'; console.log(colors.blue);", None),
         (
             r"import * as names from './named-exports'; console.log(names['\uD800']);",
             Some(json!([{ "allowComputed": true }])),
