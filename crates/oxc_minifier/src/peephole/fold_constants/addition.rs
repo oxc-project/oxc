@@ -13,51 +13,55 @@ use super::super::PeepholeOptimizations;
 use crate::{TraverseCtx, literal_size};
 
 impl<'a> PeepholeOptimizations {
-    /// Lower bound for the minified size of a string addition operand, along with
-    /// whether folding it would materialize a non-inlineable tracked constant or a call
-    /// that `replace_known_global_methods` kept because its value prints longer.
-    fn string_expression_size_lower_bound(
-        expr: &Expression<'a>,
-        ctx: &TraverseCtx<'a>,
-    ) -> Option<(usize, bool)> {
-        let result = match expr {
+    /// Whether folding `expr` into a string would materialize a non-inlineable tracked
+    /// constant or a call that `replace_known_global_methods` kept because its value prints
+    /// longer.
+    fn has_non_inlineable_string_operand(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        match expr {
+            Expression::Identifier(ident) => ident
+                .reference_id
+                .get()
+                .and_then(|reference_id| ctx.scoping().get_reference(reference_id).symbol_id())
+                .is_some_and(|symbol_id| {
+                    ctx.state.symbols.value(symbol_id).is_some_and(|value| {
+                        value.initialized_constant().is_some()
+                            && !value.can_inline_initialized_constant(
+                                ctx.state.symbols.references(symbol_id),
+                                Self::retained_name_len(symbol_id, ident.name, ctx),
+                            )
+                    })
+                }),
+            Expression::CallExpression(_) => true,
+            Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => {
+                Self::has_non_inlineable_string_operand(&e.left, ctx)
+                    || Self::has_non_inlineable_string_operand(&e.right, ctx)
+            }
+            _ => false,
+        }
+    }
+
+    /// Lower bound for the minified size of a string addition operand.
+    fn string_expression_size_lower_bound(expr: &Expression<'a>) -> Option<usize> {
+        match expr {
             Expression::StringLiteral(lit) => {
-                (Self::escaped_template_literal_len(lit.value) + 2, false)
+                Some(Self::escaped_template_literal_len(lit.value) + 2)
             }
             Expression::TemplateLiteral(lit) if lit.is_no_substitution_template() => {
                 // The raw spelling, not the cooked value, is what codegen emits.
-                (lit.quasis[0].value.raw.len() + 2, false)
+                Some(lit.quasis[0].value.raw.len() + 2)
             }
-            Expression::NumericLiteral(lit) => (literal_size::finite_number(lit.value)?, false),
-            Expression::BooleanLiteral(_) => (literal_size::BOOLEAN, false),
-            Expression::NullLiteral(_) => (literal_size::NULL, false),
-            Expression::Identifier(ident) => (
-                ident.name.len(),
-                ident
-                    .reference_id
-                    .get()
-                    .and_then(|reference_id| ctx.scoping().get_reference(reference_id).symbol_id())
-                    .is_some_and(|symbol_id| {
-                        ctx.state.symbols.value(symbol_id).is_some_and(|value| {
-                            value.initialized_constant().is_some()
-                                && !value.can_inline_initialized_constant(
-                                    ctx.state.symbols.references(symbol_id),
-                                    Self::retained_name_len(symbol_id, ident.name, ctx),
-                                )
-                        })
-                    }),
+            Expression::NumericLiteral(lit) => literal_size::finite_number(lit.value),
+            Expression::BooleanLiteral(_) => Some(literal_size::BOOLEAN),
+            Expression::NullLiteral(_) => Some(literal_size::NULL),
+            Expression::Identifier(ident) => Some(ident.name.len()),
+            Expression::CallExpression(e) => Some(Self::call_size_lower_bound(e)),
+            Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => Some(
+                Self::string_expression_size_lower_bound(&e.left)?
+                    + 1
+                    + Self::string_expression_size_lower_bound(&e.right)?,
             ),
-            Expression::CallExpression(e) => (Self::call_size_lower_bound(e), true),
-            Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => {
-                let (left_size, left_has_non_inlineable) =
-                    Self::string_expression_size_lower_bound(&e.left, ctx)?;
-                let (right_size, right_has_non_inlineable) =
-                    Self::string_expression_size_lower_bound(&e.right, ctx)?;
-                (left_size + 1 + right_size, left_has_non_inlineable || right_has_non_inlineable)
-            }
-            _ => return None,
-        };
-        Some(result)
+            _ => None,
+        }
     }
 
     /// The length of a concatenation of string literals and tracked string
@@ -86,18 +90,20 @@ impl<'a> PeepholeOptimizations {
         result_len: impl FnOnce() -> Option<usize>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
-        let Some((left_size, left_has_non_inlineable)) =
-            Self::string_expression_size_lower_bound(&e.left, ctx)
-        else {
+        // Measuring reads every character of the operands. Folding a long chain of literals
+        // must not repeat that for each link, so check first whether the size matters.
+        if !Self::has_non_inlineable_string_operand(&e.left, ctx)
+            && !Self::has_non_inlineable_string_operand(&e.right, ctx)
+        {
+            return false;
+        }
+        let (Some(left_size), Some(right_size)) = (
+            Self::string_expression_size_lower_bound(&e.left),
+            Self::string_expression_size_lower_bound(&e.right),
+        ) else {
             return false;
         };
-        let Some((right_size, right_has_non_inlineable)) =
-            Self::string_expression_size_lower_bound(&e.right, ctx)
-        else {
-            return false;
-        };
-        (left_has_non_inlineable || right_has_non_inlineable)
-            && result_len().is_some_and(|len| len + 2 > left_size + 1 + right_size)
+        result_len().is_some_and(|len| len + 2 > left_size + 1 + right_size)
     }
 
     // Simplified version of `tryFoldAdd` from closure compiler.
