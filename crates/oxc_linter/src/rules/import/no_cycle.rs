@@ -168,8 +168,9 @@ impl Rule for NoCycle {
         // Skip imports outside this file's SCC: they cannot lead back to it. Not under `maxDepth`,
         // where the visitor ends the whole walk at the depth limit, so pruning could change results.
         let component = component.filter(|_| unbounded);
-        for (key, weak_module_record) in direct_imports.iter() {
-            let loaded_module_record = weak_module_record.upgrade().unwrap();
+        for entry in direct_imports.iter() {
+            let key = &entry.specifier;
+            let loaded_module_record = entry.target.upgrade().unwrap();
             if component.is_some_and(|component| component.excludes_module(&loaded_module_record)) {
                 continue;
             }

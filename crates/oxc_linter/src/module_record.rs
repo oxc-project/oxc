@@ -2,11 +2,12 @@
 
 use std::{
     fmt,
+    hash::BuildHasher,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak, atomic::Ordering},
 };
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use oxc_semantic::Semantic;
 use oxc_span::Span;
@@ -15,7 +16,14 @@ pub use oxc_syntax::module_record::RequestedModule;
 
 use crate::module_graph_scc::ImportGraphGroup;
 
-type SortedLoadedModules = Arc<[(CompactStr, Weak<ModuleRecord>)]>;
+type SortedLoadedModules = Arc<[SortedModule]>;
+
+#[derive(Debug)]
+pub struct SortedModule {
+    pub specifier: CompactStr,
+    pub target: Weak<ModuleRecord>,
+    pub path_hash: u64,
+}
 
 /// A file's position in its linked group's component table.
 #[derive(Debug)]
@@ -593,9 +601,16 @@ impl ModuleRecord {
         Arc::clone(sorted.get_or_insert_with(|| {
             let mut entries: Vec<_> = loaded_modules
                 .iter()
-                .map(|(key, module)| (key.clone(), Weak::clone(module)))
+                .map(|(key, module)| SortedModule {
+                    specifier: key.clone(),
+                    target: Weak::clone(module),
+                    // Reuse the path hash across walks. A dead link cannot be upgraded later.
+                    path_hash: module
+                        .upgrade()
+                        .map_or(0, |target| FxBuildHasher.hash_one(&target.resolved_absolute_path)),
+                })
                 .collect();
-            entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+            entries.sort_unstable_by(|a, b| a.specifier.cmp(&b.specifier));
             entries.into()
         }))
     }

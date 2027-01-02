@@ -1,8 +1,6 @@
 use std::{
-    borrow::Borrow,
     hash::{Hash, Hasher},
     marker::PhantomData,
-    path::Path,
     sync::Arc,
 };
 
@@ -22,11 +20,12 @@ type LeaveFn<'a> = dyn FnMut(ModulePair, &ModuleRecord) + 'a;
 /// A shared module identified by its resolved path, so that records with the same
 /// path are compared as equal.
 #[derive(Debug)]
-pub struct VisitedModule(Arc<ModuleRecord>);
+pub struct VisitedModule(Arc<ModuleRecord>, u64);
 
 impl PartialEq for VisitedModule {
     fn eq(&self, other: &Self) -> bool {
-        self.0.resolved_absolute_path == other.0.resolved_absolute_path
+        Arc::ptr_eq(&self.0, &other.0)
+            || self.0.resolved_absolute_path == other.0.resolved_absolute_path
     }
 }
 
@@ -34,13 +33,7 @@ impl Eq for VisitedModule {}
 
 impl Hash for VisitedModule {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.resolved_absolute_path.hash(state);
-    }
-}
-
-impl Borrow<Path> for VisitedModule {
-    fn borrow(&self) -> &Path {
-        &self.0.resolved_absolute_path
+        self.1.hash(state);
     }
 }
 
@@ -214,24 +207,25 @@ impl ModuleGraphVisitor {
         leave: &mut LeaveMod,
     ) -> VisitFoldWhile<T> {
         let entries = module_record.sorted_loaded_modules();
-        for (key, weak_module_record) in entries.iter() {
+        for entry in entries.iter() {
             if self.depth > self.max_depth {
                 return VisitFoldWhile::Stop(accumulator.into_inner());
             }
 
-            let loaded_module_record = weak_module_record.upgrade().unwrap();
+            let loaded_module_record = entry.target.upgrade().unwrap();
 
-            let pair = (key, &loaded_module_record);
+            let pair = (&entry.specifier, &loaded_module_record);
 
             if !filter(pair, module_record) {
                 continue;
             }
 
-            let path = &loaded_module_record.resolved_absolute_path;
-            if self.traversed.contains(path.as_path()) {
+            if !self
+                .traversed
+                .insert(VisitedModule(Arc::clone(&loaded_module_record), entry.path_hash))
+            {
                 continue;
             }
-            self.traversed.insert(VisitedModule(Arc::clone(&loaded_module_record)));
 
             self.depth += 1;
 
@@ -261,21 +255,29 @@ impl ModuleGraphVisitor {
 
 #[test]
 fn test_reuse_traversed_clears_contents_and_retains_capacity() {
-    use std::path::PathBuf;
+    use std::{hash::BuildHasher, path::PathBuf};
 
     let mut root = ModuleRecord::default();
     root.resolved_absolute_path = PathBuf::from("root.js");
     let root = Arc::new(root);
     let mut dependency = ModuleRecord::default();
-    dependency.resolved_absolute_path = PathBuf::from("dependency.js");
+    dependency.resolved_absolute_path = PathBuf::from("dir/dependency.js");
     let dependency = Arc::new(dependency);
     root.write_loaded_modules()
         .insert(CompactStr::from("./dependency.js"), Arc::downgrade(&dependency));
     dependency.write_loaded_modules().insert(CompactStr::from("./root.js"), Arc::downgrade(&root));
 
+    let mut alias = ModuleRecord::default();
+    alias.resolved_absolute_path = PathBuf::from("dir/./dependency.js");
+    let alias = Arc::new(alias);
+    root.write_loaded_modules().insert(CompactStr::from("alias"), Arc::downgrade(&alias));
+
     let mut traversed = FxHashSet::default();
     traversed.reserve(16);
-    traversed.insert(VisitedModule(Arc::clone(&dependency)));
+    traversed.insert(VisitedModule(
+        Arc::clone(&dependency),
+        rustc_hash::FxBuildHasher.hash_one(&dependency.resolved_absolute_path),
+    ));
     let capacity = traversed.capacity();
 
     for stop_early in [true, false, true, false] {
