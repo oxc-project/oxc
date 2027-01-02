@@ -2309,6 +2309,7 @@ dependencies = [
  "serde_json",
  "simdutf8",
  "smallvec 2.0.0",
+ "tempfile",
  "unicode-segmentation",
  "url",
 ]
@@ -2924,6 +2925,7 @@ dependencies = [
 name = "oxlint"
 version = "1.100.0"
 dependencies = [
+ "bitflags",
  "bpaf",
  "cow-utils",
  "ignore",
