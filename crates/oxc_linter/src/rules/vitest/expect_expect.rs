@@ -304,6 +304,49 @@ fn test() {
         ("test('named', benchmark); function benchmark({ bench }) { bench('sum', () => {}); }", None),
         ("const benchmark = ({ bench }) => { bench('sum', () => {}); }; test('named', benchmark);", None),
         ("const benchmark = function ({ bench }) { bench('sum', () => {}); }; test('named', benchmark);", None),
+        (
+            "
+                test('waits for the message', () =>
+                    new Promise((resolve) => {
+                        listen({
+                            onMessage(message) {
+                                expect(message).toBe('hi');
+                                resolve();
+                            },
+                        });
+                    }));
+            ",
+            None,
+        ),
+        (
+            "
+                test('passes with assertion in object method shorthand', () => {
+                    listen({ onMessage(message) { expect(message).toBe('hi'); } });
+                });
+            ",
+            None,
+        ),
+        (
+            "
+                test('passes with assertion in function expression property', () => {
+                    listen({ onMessage: function (message) { expect(message).toBe('hi'); } });
+                });
+            ",
+            None,
+        ),
+        (
+            "
+                test('passes with assertion in class method', () => {
+                    class C {
+                        handle(message) {
+                            expect(message).toBe('hi');
+                        }
+                    }
+                    new C().handle('hi');
+                });
+            ",
+            None,
+        ),
     ];
 
     let fail = vec![
