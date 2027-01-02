@@ -739,7 +739,6 @@ fn test_remove_duplicate_throw() {
     test("function f() { if (x) { throw a } throw a; }", "function f() { throw x, a; }");
     test_same("function f() { try { if (x) throw a } catch {} throw a; }");
     test_same("function f() { try { if (x) throw 1 } catch {f()} throw 1; }");
-    test_same("function f() { try { if (x) throw 1 } catch {f()} throw 1; }");
     test_same("function f() { try { if (x) throw 1 } catch {throw 1}}");
     // test(
     //     "function f() { try { if (x) throw 1 } catch {throw 1} throw 1; }",
@@ -884,11 +883,9 @@ fn test_coercion_substitution_boolean_result1() {
 fn test_coercion_substitution_if() {
     test("var x = {};\nif (x != null) throw 'a';\n", "throw 'a'");
     test("var x = {};\nif (x == null) throw 'a';\n", "");
-    test("var x = {};\nif (x != null) throw 'a';\n", "throw 'a'");
     test("var x = {};\nif (x !== null) throw 'a';\n", "throw 'a'");
     test("var x = {};\nif (x === null) throw 'a';\n", "");
 
-    test("var x = 1;\nif (x != 0) throw 'a';\n", "throw 'a'");
     test("var x = 1;\nif (x != 0) throw 'a';\n", "throw 'a'");
     test("var x = 1;\nif (x == 0) throw 'a';\n", "");
     test("var x = 1;\nif (x !== 0) throw 'a';\n", "throw 'a'");
@@ -1489,7 +1486,6 @@ fn test_fold_logical_expression_to_assignment_expression() {
     test_same("var x = { y: {} }; x.y.z || (x.y = {}, x.y.z = 3)");
     // ESM imports are live bindings and can be updated by `mutate`.
     test_same("import { x, mutate } from 'm'; x.y || (mutate(), x.y = 3)");
-    test("x || (a, x = 3)", "x ||= (a, 3)");
     test("var x = {}; x.y || (foo(), x.y = 3)", "var x = {}; x.y ||= (foo(), 3)");
     test("var x = {}; x.y || (new Foo(), x.y = 3)", "var x = {}; x.y ||= (new Foo(), 3)");
     test("var x = {}; x.y || (tag``, x.y = 3)", "var x = {}; x.y ||= (tag``, 3)");

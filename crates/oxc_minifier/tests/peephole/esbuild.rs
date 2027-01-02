@@ -658,7 +658,6 @@ fn js_parser_test() {
     test("a ? b.c(d + e[f]) : b.c(d + e[f])", "a, b.c(d + e[f]);");
     test("a ? -b : !b", "a ? -b : b;");
     test("a ? b() : b(c)", "a ? b() : b(c);");
-    test("a ? b(c) : b(d)", "a ? b(c) : b(d);");
     test("a ? b?.c : b.c", "a ? b?.c : b.c;");
     test("a ? b?.() : b()", "a ? b?.() : b();");
     test("a ? b?.[c] : b[c]", "a ? b?.[c] : b[c];");
@@ -1379,12 +1378,8 @@ fn test_flatten_values() {
     // test("return false !== !a", "return !a;");
     // test("return true !== !a", "return !!a;");
     test("return a === !b", "return a === !b;");
-    test("return a === !b", "return a === !b;");
-    test("return a !== !b", "return a !== !b;");
     test("return a !== !b", "return a !== !b;");
     test("return !a === !b", "return !a == !b;");
-    test("return !a === !b", "return !a == !b;");
-    test("return !a !== !b", "return !a != !b;");
     test("return !a !== !b", "return !a != !b;");
     test("return (a, -1n) !== -1", "return a, !0;");
     test("return (a, ~1n) !== -1", "return a, !0;");
@@ -1467,7 +1462,6 @@ fn test_flatten_values() {
 #[test]
 fn test_remove_dead_expr() {
     test("null", "");
-    test("void 0", "");
     test("void 0", "");
     test("false", "");
     test("true", "");
