@@ -3254,9 +3254,11 @@ fn print_jsx_expression(
     precedence: Precedence,
     ctx: Context,
 ) {
+    // JSX used as a member object or callee needs parentheses to round-trip.
     // When the parser strips parentheses, keep a trailing comment inside the operand
     // of a postfix operation, including `as` and `satisfies`.
-    let wrap = precedence >= Precedence::Exponentiation && p.has_trailing_comments(expr.node_id());
+    let wrap = precedence >= Precedence::Postfix
+        || (precedence >= Precedence::Exponentiation && p.has_trailing_comments(expr.node_id()));
     p.wrap(wrap, |p| {
         // Keep the opening JSX `<` from turning a comparison into a shift.
         if p.prev_op_end == p.code_len()
