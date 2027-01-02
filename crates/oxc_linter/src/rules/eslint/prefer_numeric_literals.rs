@@ -19,11 +19,12 @@ fn prefer_numeric_literals_diagnostic(span: Span, prefix_name: &str) -> OxcDiagn
 #[derive(Debug, Default, Clone)]
 pub struct PreferNumericLiterals;
 
-fn radix_map(base: &str) -> Option<(&'static str, &'static str)> {
+// Matched on the numeric value, not the raw text, so `0x10`, `8.0` or `0b10` count as a radix too (as in ESLint).
+fn radix_map(base: f64) -> Option<(u32, &'static str, &'static str)> {
     match base {
-        "2" => Some(("binary", "0b")),
-        "8" => Some(("octal", "0o")),
-        "16" => Some(("hexadecimal", "0x")),
+        2.0 => Some((2, "binary", "0b")),
+        8.0 => Some((8, "octal", "0o")),
+        16.0 => Some((16, "hexadecimal", "0x")),
         _ => None,
     }
 }
@@ -113,9 +114,8 @@ fn check_arguments<'a>(call_expr: &CallExpression<'a>, ctx: &LintContext<'a>) {
         return;
     };
 
-    let raw = numeric_lit.raw.as_ref().unwrap().as_str();
-    if let Some((name, prefix)) = radix_map(raw) {
-        match is_fixable(string_arg, raw) {
+    if let Some((radix, name, prefix)) = radix_map(numeric_lit.value) {
+        match is_fixable(string_arg, radix) {
             Ok(argument) if !ctx.has_comments_between(call_expr.span) => {
                 ctx.diagnostic_with_fix(
                     prefer_numeric_literals_diagnostic(call_expr.span, name),
@@ -145,7 +145,7 @@ fn is_string_type(expr: &Expression) -> bool {
 
 fn is_fixable<'a>(
     string_arg: &'a Expression,
-    radix: &str,
+    radix: u32,
 ) -> Result<&'a str, Box<dyn std::error::Error>> {
     let Some(string_argument) = get_string_value(string_arg) else {
         return Err("".into());
@@ -155,8 +155,7 @@ fn is_fixable<'a>(
         return Err("".into());
     }
 
-    let radix_num = radix.parse::<u32>()?;
-    i64::from_str_radix(string_argument, radix_num)?;
+    i64::from_str_radix(string_argument, radix)?;
 
     Ok(string_argument)
 }
@@ -180,6 +179,7 @@ fn test() {
         "parseInt(1, 3);",
         "Number.parseInt(1);",
         "Number.parseInt(1, 3);",
+        "parseInt('11', 2.5);",
         "0b111110111 === 503;",
         "0o767 === 503;",
         "0x1F7 === 503;",
@@ -295,6 +295,9 @@ fn test() {
         ("parseInt(`767`, 8) === 503;", "0o767 === 503;", None),
         ("parseInt(`1F7`, 16) === 255;", "0x1F7 === 255;", None),
         ("parseInt('11', 2)", "0b11", None),
+        ("parseInt('11', 0b10)", "0b11", None),
+        ("Number.parseInt('17', 8.0)", "0o17", None),
+        ("parseInt('1F', 0x10)", "0x1F", None),
         ("Number.parseInt('67', 8)", "0o67", None),
         ("5+parseInt('A', 16)", "5+0xA", None),
         ("function *f(){ yield(Number).parseInt('11', 2) }", "function *f(){ yield 0b11 }", None),
