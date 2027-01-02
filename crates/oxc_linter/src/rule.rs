@@ -686,6 +686,10 @@ mod test {
             &[ImportExpression, CallExpression],
         );
         assert_rule_runs_on_node_types(
+            &import::extensions::Extensions::default(),
+            &[ImportExpression, CallExpression],
+        );
+        assert_rule_runs_on_node_types(
             &jest::prefer_jest_mocked::PreferJestMocked,
             &[TSAsExpression, TSTypeAssertion],
         );

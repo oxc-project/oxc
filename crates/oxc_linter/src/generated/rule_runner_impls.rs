@@ -33,7 +33,7 @@ impl RuleRunner for crate::rules::import::exports_last::ExportsLast {
 
 impl RuleRunner for crate::rules::import::extensions::Extensions {
     const NODE_TYPES: Option<&AstTypesBitset> =
-        Some(&AstTypesBitset::from_types(&[AstType::CallExpression]));
+        Some(&AstTypesBitset::from_types(&[AstType::CallExpression, AstType::ImportExpression]));
     const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Unknown;
 }
 
