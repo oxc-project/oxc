@@ -25,6 +25,7 @@ pub(crate) mod import {
     pub mod no_duplicates;
     pub mod no_dynamic_require;
     pub mod no_empty_named_blocks;
+    pub mod no_import_module_exports;
     pub mod no_mutable_exports;
     pub mod no_named_as_default;
     pub mod no_named_as_default_member;
@@ -32,6 +33,7 @@ pub(crate) mod import {
     pub mod no_named_export;
     pub mod no_namespace;
     pub mod no_nodejs_modules;
+    pub mod no_relative_packages;
     pub mod no_relative_parent_imports;
     pub mod no_self_import;
     pub mod no_unassigned_import;

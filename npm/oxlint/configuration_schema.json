@@ -3035,6 +3035,26 @@
         "import/no-empty-named-blocks": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "import/no-import-module-exports": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/NoImportModuleExportsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "import/no-mutable-exports": {
           "$ref": "#/definitions/RuleNoConfig"
         },
@@ -3089,6 +3109,9 @@
               "minItems": 2
             }
           ]
+        },
+        "import/no-relative-packages": {
+          "$ref": "#/definitions/RuleNoConfig"
         },
         "import/no-relative-parent-imports": {
           "$ref": "#/definitions/RuleNoConfig"
@@ -14894,6 +14917,21 @@
         "lexicalBindings": {
           "default": false,
           "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "NoImportModuleExportsConfig": {
+      "type": "object",
+      "properties": {
+        "exceptions": {
+          "description": "Glob patterns of files where mixing is allowed.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Glob patterns of files where mixing is allowed."
         }
       },
       "additionalProperties": false

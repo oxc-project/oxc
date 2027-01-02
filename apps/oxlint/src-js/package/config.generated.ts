@@ -973,6 +973,7 @@ export interface DummyRuleMap {
   "import/no-duplicates"?: RuleNoConfig | [AllowWarnDeny, NoDuplicates];
   "import/no-dynamic-require"?: RuleNoConfig | [AllowWarnDeny, NoDynamicRequire];
   "import/no-empty-named-blocks"?: RuleNoConfig;
+  "import/no-import-module-exports"?: RuleNoConfig | [AllowWarnDeny, NoImportModuleExportsConfig];
   "import/no-mutable-exports"?: RuleNoConfig;
   "import/no-named-as-default"?: RuleNoConfig;
   "import/no-named-as-default-member"?: RuleNoConfig;
@@ -980,6 +981,7 @@ export interface DummyRuleMap {
   "import/no-named-export"?: RuleNoConfig;
   "import/no-namespace"?: RuleNoConfig | [AllowWarnDeny, NoNamespaceConfig];
   "import/no-nodejs-modules"?: RuleNoConfig | [AllowWarnDeny, NoNodejsModulesConfig];
+  "import/no-relative-packages"?: RuleNoConfig;
   "import/no-relative-parent-imports"?: RuleNoConfig;
   "import/no-self-import"?: RuleNoConfig;
   "import/no-unassigned-import"?: RuleNoConfig | [AllowWarnDeny, NoUnassignedImportConfig];
@@ -1890,6 +1892,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, NoCycle]
     | [AllowWarnDeny, NoDuplicates]
     | [AllowWarnDeny, NoDynamicRequire]
+    | [AllowWarnDeny, NoImportModuleExportsConfig]
     | [AllowWarnDeny, NoNamespaceConfig]
     | [AllowWarnDeny, NoNodejsModulesConfig]
     | [AllowWarnDeny, NoUnassignedImportConfig]
@@ -2663,6 +2666,12 @@ export interface NoDynamicRequire {
    * When `true`, also check `import()` expressions for dynamic module specifiers.
    */
   esmodule?: boolean;
+}
+export interface NoImportModuleExportsConfig {
+  /**
+   * Glob patterns of files where mixing is allowed.
+   */
+  exceptions?: string[];
 }
 export interface NoNamespaceConfig {
   /**
